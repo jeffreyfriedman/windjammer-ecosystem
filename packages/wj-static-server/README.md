@@ -4,9 +4,10 @@ A read-only static file server core. `handle` turns a request into a response ov
 
 - Mount table: N folders under URL prefixes (`/`, `/data`, ...); the longest matching prefix wins.
 - Confined paths: rejects `..` segments (plain or percent-encoded), relative paths, backslashes and NUL bytes, then resolves the file with symlinks evaluated and re-checks it is still inside the mount. A symlink that leaves the folder is a 404.
-- No directory listing. Only the root of a mount maps to its `index.html`.
+- No directory listing. A folder URL ending in `/` serves that folder's `index.html` when it has one, otherwise 404.
 - GET and HEAD serve files; any other method is a 405 with `Allow: GET, HEAD`; anything that does not resolve is a 404.
 - A path ending in `/index.html` is answered with a 301 to `./`, so the canonical URL is the folder.
+- Files and folders whose name starts with `.` (`.git/config`, `.env`) are refused with 404 unless `with_dotfiles(server, true)` opts in.
 - Content-Type from an explicit extension table (`.js` is `text/javascript`); unknown extensions are sniffed as text or binary from the first 512 bytes.
 - `Cache-Control` (default `no-store`), `X-Content-Type-Options: nosniff` and a `Content-Security-Policy` on every file response.
 - `serve` binds 127.0.0.1 only; `serve_on` refuses any other host.
@@ -22,6 +23,7 @@ pub fn mount(prefix: string, folder: string) -> Mount
 StaticServer::new(mounts: Vec<Mount>) -> Result<StaticServer, string>
 pub fn with_csp(server: StaticServer, csp: string) -> StaticServer
 pub fn with_cache_control(server: StaticServer, value: string) -> StaticServer
+pub fn with_dotfiles(server: StaticServer, allow: bool) -> StaticServer
 pub fn handle(server: StaticServer, req: ServerRequest) -> ServerResponse
 pub fn resolve(server: StaticServer, url_path: string) -> Option<string>
 pub fn content_type(file: string, bytes: Vec<u8>) -> string

@@ -29,6 +29,7 @@ pub struct StaticServer {
     pub roots: Roots,
     pub csp: string,
     pub cache_control: string,
+    pub dotfiles: bool,
 }
 
 /// Names a folder to serve under a URL prefix. Nothing is checked until `StaticServer::new`.
@@ -96,18 +97,25 @@ impl StaticServer {
             roots: Roots { mounts: resolved },
             csp: STRICT_LOCAL_CSP,
             cache_control: "no-store",
+            dotfiles: false,
         })
     }
 }
 
 /// Replaces the content security policy sent with file responses.
 pub fn with_csp(server: StaticServer, csp: string) -> StaticServer {
-    StaticServer { roots: server.roots, csp: csp, cache_control: server.cache_control }
+    StaticServer { roots: server.roots, csp: csp, cache_control: server.cache_control, dotfiles: server.dotfiles }
 }
 
 /// Replaces the `Cache-Control` value sent with file responses (default `no-store`).
 pub fn with_cache_control(server: StaticServer, value: string) -> StaticServer {
-    StaticServer { roots: server.roots, csp: server.csp, cache_control: value }
+    StaticServer { roots: server.roots, csp: server.csp, cache_control: value, dotfiles: server.dotfiles }
+}
+
+/// Allows (`true`) or refuses (`false`, the default) files and folders whose name starts with `.`, such as
+/// `.git/config` or `.env`.
+pub fn with_dotfiles(server: StaticServer, allow: bool) -> StaticServer {
+    StaticServer { roots: server.roots, csp: server.csp, cache_control: server.cache_control, dotfiles: allow }
 }
 
 // Lexical clean of an absolute URL path: drops empty and "." segments and the trailing slash.
@@ -135,10 +143,30 @@ fn pick_mount(roots: Roots, rel: string) -> Option<Mount> {
     best
 }
 
+// True when `real` is `folder` or lies below it. Walks the parent chain with the platform path logic and compares
+// whole paths, so no separator or path layout is assumed. Both arguments are canonical.
+fn within(real: string, folder: string) -> bool {
+    let mut cur = real
+    loop {
+        if cur == folder {
+            return true
+        }
+        match fs::parent(cur) {
+            Some(p) => {
+                if p == cur || p == "" {
+                    return false
+                }
+                cur = p
+            },
+            None => return false,
+        }
+    }
+}
+
 /// Maps a decoded URL path to the real path of a regular file under one mount, or None. This is the only place a
 /// path is trusted: it rejects relative paths, backslashes, NUL bytes and `..` segments, resolves the result with
-/// symlinks evaluated, and re-checks that it is still inside the mount folder. A directory has no listing; only the
-/// root of a mount maps to its `index.html`.
+/// symlinks evaluated, and re-checks that it is still inside the mount folder. A directory has no listing; a URL
+/// ending in `/` maps to that folder's `index.html`. Names starting with `.` are refused unless `with_dotfiles` allows them.
 pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
     if url_path.contains("\\") || url_path.contains("\u{0}") || !url_path.starts_with("/") {
         return None
@@ -154,11 +182,20 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
     if m.prefix != "/" {
         rel = cleaned.strip_prefix(m.prefix).unwrap_or(cleaned)
     }
+    if !server.dotfiles {
+        for seg in rel.split("/") {
+            if seg.starts_with(".") {
+                return None
+            }
+        }
+    }
     if rel == "" || rel == "/" {
         rel = "/index.html"
+    } else if url_path.ends_with("/") {
+        rel = "${rel}/index.html"
     }
     let real = fs::canonicalize("${m.folder}${rel}").ok()?
-    if real != m.folder && !real.starts_with("${m.folder}/") {
+    if !within(real, m.folder) {
         return None
     }
     let meta = fs::metadata(real).ok()?

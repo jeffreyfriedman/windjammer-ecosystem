@@ -22,7 +22,7 @@ fn fixture() -> StaticServer {
         Ok(s) => s,
         Err(e) => {
             assert(false, "fixture: ${e}")
-            return StaticServer { roots: Roots { mounts: [] }, csp: "", cache_control: "" }
+            return StaticServer { roots: Roots { mounts: [] }, csp: "", cache_control: "", dotfiles: false }
         },
     }
 }
@@ -52,7 +52,8 @@ fn test_directories_are_never_listed() {
     let get = HttpMethod::GET
     assert_eq(status_of(s, get, "/data/"), 404)
     assert_eq(status_of(s, get, "/data"), 404)
-    assert_eq(status_of(s, get, "/assets/"), 404)
+    // A folder with an index.html serves it for the trailing-slash URL; the listing itself is never produced.
+    assert_eq(status_of(s, get, "/assets/"), 200)
     assert_eq(status_of(s, get, "/assets"), 404)
 }
 
@@ -216,8 +217,8 @@ fn test_index_html_redirects_to_the_folder() {
     let nested = handle(s, request(HttpMethod::GET, "/assets/index.html"))
     assert_eq(nested.status, 301)
     assert_eq(nested.headers.get("Location") ?? "", "./")
-    // A folder URL does not map to a nested index: only a mount root does.
-    assert_eq(status_of(s, HttpMethod::GET, "/assets/"), 404)
+    // A folder URL serves that folder's index.html, so the redirect target is a page.
+    assert_eq(status_of(s, HttpMethod::GET, "/assets/"), 200)
 }
 
 @test

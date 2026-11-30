@@ -1,0 +1,71 @@
+use crate::StaticServer
+use crate::Roots
+use crate::mount
+use crate::handle
+use crate::resolve
+use crate::with_dotfiles
+use std::collections::HashMap
+use std::http::{HttpMethod, ServerRequest}
+
+// Folder URLs serve their index.html; dotfiles and dot-directories are refused unless the server opts in.
+
+fn get(path: string) -> ServerRequest {
+    ServerRequest { method: HttpMethod::GET, path: path, query: HashMap::new(), headers: [], body: "" }
+}
+
+fn serve_folder(folder: string) -> StaticServer {
+    match StaticServer::new([mount("/", folder)]) {
+        Ok(s) => s,
+        Err(e) => {
+            assert(false, "fixture: ${e}")
+            return StaticServer { roots: Roots { mounts: [] }, csp: "", cache_control: "", dotfiles: false }
+        },
+    }
+}
+
+fn site() -> StaticServer {
+    serve_folder("tests/fixtures/tree/site")
+}
+
+@test
+fn test_nested_index_redirect_lands_on_a_page() {
+    let s = site()
+    let r = handle(s, get("/assets/index.html"))
+    assert_eq(r.status, 301)
+    // Location "./" from /assets/index.html is /assets/, which must then serve the page, not 404.
+    assert_eq(handle(s, get("/assets/")).status, 200)
+}
+
+@test
+fn test_folder_url_serves_its_index_html_as_html() {
+    let r = handle(site(), get("/assets/"))
+    assert_eq(r.headers.get("Content-Type") ?? "", "text/html; charset=utf-8")
+}
+
+@test
+fn test_dotfiles_are_not_served() {
+    let s = site()
+    assert_eq(resolve(s, "/.dot.txt").is_none(), true)
+    assert_eq(handle(s, get("/.dot.txt")).status, 404)
+}
+
+@test
+fn test_dot_directories_are_not_served() {
+    let s = site()
+    assert_eq(handle(s, get("/.hidden/note.txt")).status, 404)
+    assert_eq(handle(s, get("/%2ehidden/note.txt")).status, 404)
+    assert_eq(handle(s, get("/assets/../.hidden/note.txt")).status, 404)
+}
+
+@test
+fn test_dotfiles_are_served_after_opting_in() {
+    let s = with_dotfiles(site(), true)
+    assert_eq(handle(s, get("/.dot.txt")).status, 200)
+    assert_eq(handle(s, get("/.hidden/note.txt")).status, 200)
+}
+
+@test
+fn test_dotfile_refusal_applies_to_a_mount_folder_that_is_a_checkout() {
+    let s = serve_folder(".")
+    assert_eq(resolve(s, "/.gitignore").is_none(), true)
+}

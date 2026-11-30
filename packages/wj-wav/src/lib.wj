@@ -254,21 +254,26 @@ fn supported(info: WavInfo) -> bool {
     }
 }
 
-/// Decode every sample to `f32` in the range -1.0 to 1.0, interleaved by channel. Handles PCM16, PCM24, PCM32 and
-/// float32; other depths return `WavError::Unsupported`.
+/// Decode every sample to `f32`, interleaved by channel. PCM maps to -1.0..1.0; float32 samples pass through as
+/// stored (NaN and infinity are not clamped). Handles PCM16, PCM24, PCM32 and float32; other depths return
+/// `WavError::Unsupported`.
 pub fn decode(bytes: Vec<u8>) -> Result<Vec<f32>, WavError> {
     let info = parse(bytes)?
     if !supported(info) {
         return Err(WavError::Unsupported)
     }
     let width = info.bits_per_sample / 8
-    let count = info.frame_count * info.channels
     let mut out: Vec<f32> = []
-    let mut i = 0
-    while i < count {
-        let at = info.data_offset + i * width
-        out.push(sample_at(bytes, at, info.bits_per_sample, info.format))
-        i = i + 1
+    let mut frame = 0
+    while frame < info.frame_count {
+        // Frames start every block_align bytes; any bytes past the channel samples are padding.
+        let frame_at = info.data_offset + frame * info.block_align
+        let mut ch = 0
+        while ch < info.channels {
+            out.push(sample_at(bytes, frame_at + ch * width, info.bits_per_sample, info.format))
+            ch = ch + 1
+        }
+        frame = frame + 1
     }
     Ok(out)
 }
@@ -291,9 +296,14 @@ fn write_header(channels: int, sample_rate: int, data_len: int) -> Vec<u8> {
 }
 
 /// Encode 16-bit samples (interleaved by channel) as a canonical 44-byte-header PCM16 WAV. `channels` and
-/// `sample_rate` must be positive, or `WavError::BadFormat` is returned.
+/// `sample_rate` must be positive and every header field must fit 32 bits, or `WavError::BadFormat` is returned.
 pub fn encode_i16(samples: Vec<i16>, channels: int, sample_rate: int) -> Result<Vec<u8>, WavError> {
     if channels < 1 || channels > 65535 || sample_rate < 1 {
+        return Err(WavError::BadFormat)
+    }
+    // Every header field is an unsigned 32-bit value on disk: refuse what would be truncated.
+    let data_len = (samples.len() as int) * 2
+    if sample_rate > 4294967295 || sample_rate * channels * 2 > 4294967295 || 36 + data_len > 4294967295 {
         return Err(WavError::BadFormat)
     }
     let mut out = write_header(channels, sample_rate, (samples.len() as int) * 2)

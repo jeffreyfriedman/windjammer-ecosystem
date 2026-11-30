@@ -1,0 +1,73 @@
+use crate::WavError
+use crate::parse
+use crate::decode
+use crate::encode_i16
+
+// Padded frames (block_align) and 32-bit header limits.
+
+fn le16(out: Vec<u8>, v: int) -> Vec<u8> {
+    let mut o = out
+    o.push((v & 255) as u8)
+    o.push(((v >> 8) & 255) as u8)
+    o
+}
+
+fn le32(out: Vec<u8>, v: int) -> Vec<u8> {
+    le16(le16(out, v & 65535), (v >> 16) & 65535)
+}
+
+fn tag(out: Vec<u8>, t: string) -> Vec<u8> {
+    let mut o = out
+    for c in t.bytes() {
+        o.push(c)
+    }
+    o
+}
+
+// Mono PCM16 whose block_align is 4 (two pad bytes per frame): frames hold samples 1 and 2.
+fn padded_frames_file() -> Vec<u8> {
+    let mut b = tag([], "RIFF")
+    b = le32(b, 4 + 24 + 16)
+    b = tag(b, "WAVE")
+    b = tag(b, "fmt ")
+    b = le32(b, 16)
+    b = le16(b, 1)
+    b = le16(b, 1)
+    b = le32(b, 8000)
+    b = le32(b, 32000)
+    b = le16(b, 4)
+    b = le16(b, 16)
+    b = tag(b, "data")
+    b = le32(b, 8)
+    b = le16(b, 1)
+    b = le16(b, 0)
+    b = le16(b, 2)
+    le16(b, 0)
+}
+
+@test
+fn test_decode_honours_block_align_stride() {
+    let samples = decode(padded_frames_file()) ?? []
+    assert_eq(samples.len(), 2)
+    assert_eq(samples[1], 2.0 / 32768.0)
+}
+
+@test
+fn test_encode_rejects_rate_that_does_not_fit_32_bits() {
+    match encode_i16([0], 1, 4294967296) {
+        Err(_) => {},
+        Ok(bytes) => {
+            let ok = match parse(bytes) {
+                Ok(info) => info.sample_rate == 4294967296,
+                Err(_) => false,
+            }
+            assert(ok, "encode_i16 accepted a 2^32 Hz rate and wrote a header that does not round-trip")
+        },
+    }
+}
+
+@test
+fn test_encode_rejects_byte_rate_that_does_not_fit_32_bits() {
+    // 48 kHz x 65535 channels x 2 bytes overflows the 32-bit byte-rate field.
+    assert_eq(encode_i16([0], 65535, 48000).is_err(), true)
+}

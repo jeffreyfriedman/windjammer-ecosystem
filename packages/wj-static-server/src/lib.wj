@@ -145,6 +145,7 @@ fn pick_mount(roots: Roots, rel: string) -> Option<Mount> {
 
 // The folder containing `path`: everything before the last separator ("/" or a backslash), the root for a top-level entry,
 // a drive root (`C:` plus separator) kept whole, and None at the root. Pure string logic, so it needs no filesystem call.
+// WORKAROUND(eco-pr23-fs-parent): fs::parent(path)
 fn parent_of(path: string) -> Option<string> {
     let slash = path.rfind("/")
     let back = path.rfind("\\")
@@ -221,6 +222,7 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
     let m = pick_mount(server.roots, cleaned)?
     let mut rel = cleaned
     if m.prefix != "/" {
+        // WORKAROUND(eco-pr23-strip-prefix-last): cleaned.strip_prefix(m.prefix).unwrap_or(cleaned)
         if cleaned.starts_with(m.prefix) {
             rel = cleaned.substring(m.prefix.len(), cleaned.len())
         }
@@ -251,6 +253,7 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
 /// Content-Type for a served file: an explicit table keyed by extension, and for any other extension a text or
 /// binary decision from the first 512 bytes (`text/plain` when they hold no binary control byte).
 pub fn content_type(file: string, bytes: Vec<u8>) -> string {
+    // WORKAROUND(eco-pr23-strip-prefix-last): file.split("/").last().unwrap_or(file)
     let mut name = file
     match file.rfind("/") {
         Some(i) => {
@@ -327,6 +330,7 @@ fn with_policy(server: StaticServer, r: ServerResponse) -> ServerResponse {
 /// not resolve (missing, a directory, outside its mount, undecodable) is a 404; a path ending in `/index.html` is a
 /// 301 to `./`.
 pub fn handle(server: StaticServer, req: ServerRequest) -> ServerResponse {
+    // WORKAROUND(eco-pr23-match-return): match req.method { GET | HEAD => {}, _ => return ... }
     let readable = match req.method {
         HttpMethod::GET | HttpMethod::HEAD => true,
         _ => false,

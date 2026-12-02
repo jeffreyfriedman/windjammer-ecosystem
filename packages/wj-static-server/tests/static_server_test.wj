@@ -109,6 +109,7 @@ fn test_symlinks_inside_the_root_are_served() {
     let s = fixture()
     let r = handle(s, request(HttpMethod::GET, "/assets/inner.dat"))
     assert_eq(r.status, 200)
+    // WORKAROUND(eco-pr23-option-moved): assert_eq(r.binary_body ?? [], ..) and (r.binary_body ?? []).len() read the field twice
     let body = r.binary_body ?? []
     assert_eq(body.len(), 12)
     assert_eq(body, fs::read("tests/fixtures/tree/site/notes.dat") ?? [])

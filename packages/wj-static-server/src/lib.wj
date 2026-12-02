@@ -214,7 +214,14 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
             }
         }
     }
-    if rel == "" || rel == "/" {
+    if rel == "" {
+        // The mount's own prefix: `/data/` serves the folder's index.html, but `/data` does not, exactly like a
+        // sub-folder (`/assets` is a 404). Relative links on the page would otherwise resolve against `/`.
+        if !url_path.ends_with("/") {
+            return None
+        }
+        rel = "/index.html"
+    } else if rel == "/" {
         rel = "/index.html"
     } else if url_path.ends_with("/") {
         rel = "${rel}/index.html"

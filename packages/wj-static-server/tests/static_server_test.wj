@@ -3,6 +3,7 @@ use crate::Roots
 use crate::mount
 use crate::handle
 use crate::resolve
+use crate::with_dotfiles
 use crate::with_csp
 use crate::with_cache_control
 use crate::strict_local
@@ -69,6 +70,11 @@ fn test_traversal_is_refused() {
     assert_eq(status_of(s, get, "/data/../app.js"), 404)
     // Even a dotdot that stays inside the mount is refused.
     assert_eq(status_of(s, get, "/assets/../app.js"), 404)
+    // The `..` rule has to hold on its own, not only through the dotfile rule that also refuses `..` by default.
+    let open = with_dotfiles(s, true)
+    assert_eq(resolve(open, "/assets/../app.js").is_none(), true)
+    assert_eq(status_of(open, get, "/assets/../app.js"), 404)
+    assert_eq(status_of(open, get, "/../secret.txt"), 404)
     assert_eq(status_of(s, get, "/%2e%2e/secret.txt"), 404)
     assert_eq(status_of(s, get, "/%2E%2E/secret.txt"), 404)
     assert_eq(status_of(s, get, "/data/%2e%2e/secret.txt"), 404)
@@ -309,4 +315,59 @@ fn test_serve_refuses_other_hosts() {
         Ok(_) => assert(false, "must refuse"),
         Err(e) => assert_eq(e, "port 70000 is out of range"),
     }
+}
+
+fn folder_server(prefix: string, folder: string) -> StaticServer {
+    match StaticServer::new([mount("/", "tests/fixtures/tree/data"), mount(prefix, folder)]) {
+        Ok(s) => s,
+        Err(e) => {
+            assert(false, "fixture: ${e}")
+            return StaticServer { roots: Roots { mounts: [] }, csp: "", cache_control: "", dotfiles: false }
+        },
+    }
+}
+
+@test
+fn test_a_mount_prefix_without_a_slash_is_a_404_like_a_subfolder() {
+    // site/ has an index.html: `/s/` serves it, `/s` does not (same rule as `/assets` vs `/assets/`).
+    let s = folder_server("/s", "tests/fixtures/tree/site")
+    let get = HttpMethod::GET
+    assert_eq(status_of(s, get, "/s/"), 200)
+    assert_eq(status_of(s, get, "/s"), 404)
+    assert_eq(resolve(s, "/s").is_none(), true)
+    assert_eq(status_of(s, get, "/s/app.js"), 200)
+    assert_eq(status_of(s, get, "/s/assets"), 404)
+    assert_eq(status_of(s, get, "/s/assets/"), 200)
+}
+
+@test
+fn test_a_mount_folder_that_is_a_symlink_is_resolved_once() {
+    // mountlink -> site: files below it are served, and the confinement is against the resolved folder, so the
+    // escaping links are still refused.
+    let s = folder_server("/m", "tests/fixtures/tree/mountlink")
+    let get = HttpMethod::GET
+    assert_eq(status_of(s, get, "/m/app.js"), 200)
+    assert_eq(status_of(s, get, "/m/"), 200)
+    assert_eq(status_of(s, get, "/m/assets/pixel.png"), 200)
+    assert_eq(status_of(s, get, "/m/link.txt"), 404)
+    assert_eq(status_of(s, get, "/m/assets/alias.dat"), 404)
+}
+
+@test
+fn test_a_chain_of_symlinks_to_the_mount_folder_is_resolved() {
+    // chaina -> chainb -> mountlink -> site
+    let s = folder_server("/c", "tests/fixtures/tree/chaina")
+    let get = HttpMethod::GET
+    assert_eq(status_of(s, get, "/c/app.js"), 200)
+    assert_eq(status_of(s, get, "/c/link.txt"), 404)
+}
+
+@test
+fn test_symlink_chains_inside_a_mount_stay_confined() {
+    // hop1.txt -> hop2.txt -> app.js stays inside the mount; esc1.txt -> esc2.txt -> ../secret.txt leaves it.
+    let s = fixture()
+    let get = HttpMethod::GET
+    assert_eq(status_of(s, get, "/hop1.txt"), 200)
+    assert_eq(status_of(s, get, "/esc1.txt"), 404)
+    assert_eq(resolve(s, "/esc1.txt").is_none(), true)
 }

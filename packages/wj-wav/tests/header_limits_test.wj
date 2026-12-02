@@ -49,6 +49,7 @@ fn padded_frames_file() -> Vec<u8> {
 fn test_decode_honours_block_align_stride() {
     let samples = decode(padded_frames_file()) ?? []
     assert_eq(samples.len(), 2)
+    // WORKAROUND(eco-pr23-f32-literal): assert_eq(x, 0.5) with a bare float literal
     assert_eq(samples[1], (2.0 / 32768.0) as f32)
 }
 

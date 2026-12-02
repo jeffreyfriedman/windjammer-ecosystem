@@ -143,6 +143,47 @@ fn pick_mount(roots: Roots, rel: string) -> Option<Mount> {
     best
 }
 
+// The folder containing `path`: everything before the last separator ("/" or a backslash), the root for a top-level entry,
+// a drive root (`C:` plus separator) kept whole, and None at the root. Pure string logic, so it needs no filesystem call.
+fn parent_of(path: string) -> Option<string> {
+    let slash = path.rfind("/")
+    let back = path.rfind("\\")
+    let mut at = slash
+    match back {
+        Some(b) => {
+            match slash {
+                Some(s) => {
+                    if b > s {
+                        at = back
+                    }
+                },
+                None => {
+                    at = back
+                },
+            }
+        },
+        None => {},
+    }
+    match at {
+        Some(i) => {
+            if i == 0 {
+                if path.len() > 1 {
+                    return Some(path.substring(0, 1))
+                }
+                return None
+            }
+            if i == 2 && path.substring(1, 2) == ":" {
+                if path.len() > 3 {
+                    return Some(path.substring(0, 3))
+                }
+                return None
+            }
+            Some(path.substring(0, i))
+        },
+        None => None,
+    }
+}
+
 // True when `real` is `folder` or lies below it. Walks the parent chain with the platform path logic and compares
 // whole paths, so no separator or path layout is assumed. Both arguments are canonical.
 fn within(real: string, folder: string) -> bool {
@@ -151,7 +192,7 @@ fn within(real: string, folder: string) -> bool {
         if cur == folder {
             return true
         }
-        match fs::parent(cur) {
+        match parent_of(cur) {
             Some(p) => {
                 if p == cur || p == "" {
                     return false
@@ -180,7 +221,9 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
     let m = pick_mount(server.roots, cleaned)?
     let mut rel = cleaned
     if m.prefix != "/" {
-        rel = cleaned.strip_prefix(m.prefix).unwrap_or(cleaned)
+        if cleaned.starts_with(m.prefix) {
+            rel = cleaned.substring(m.prefix.len(), cleaned.len())
+        }
     }
     if !server.dotfiles {
         for seg in rel.split("/") {
@@ -208,7 +251,13 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
 /// Content-Type for a served file: an explicit table keyed by extension, and for any other extension a text or
 /// binary decision from the first 512 bytes (`text/plain` when they hold no binary control byte).
 pub fn content_type(file: string, bytes: Vec<u8>) -> string {
-    let name = file.split("/").last().unwrap_or(file)
+    let mut name = file
+    match file.rfind("/") {
+        Some(i) => {
+            name = file.substring(i + 1, file.len())
+        },
+        None => {},
+    }
     let ext = match name.rfind(".") {
         Some(i) => name.substring(i + 1, name.len()).to_lowercase(),
         None => "",
@@ -278,9 +327,12 @@ fn with_policy(server: StaticServer, r: ServerResponse) -> ServerResponse {
 /// not resolve (missing, a directory, outside its mount, undecodable) is a 404; a path ending in `/index.html` is a
 /// 301 to `./`.
 pub fn handle(server: StaticServer, req: ServerRequest) -> ServerResponse {
-    match req.method {
-        HttpMethod::GET | HttpMethod::HEAD => {},
-        _ => return text_response(405, "read-only\n", Some("GET, HEAD")),
+    let readable = match req.method {
+        HttpMethod::GET | HttpMethod::HEAD => true,
+        _ => false,
+    }
+    if !readable {
+        return text_response(405, "read-only\n", Some("GET, HEAD"))
     }
     let url_path = match encoding::url_decode(req.path) {
         Ok(p) => p,

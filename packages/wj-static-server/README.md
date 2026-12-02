@@ -78,6 +78,7 @@ wj test --interpret
 
 - Whole files are read into memory; there is no range request, conditional request (ETag, 304) or compression.
 - Not for the public internet: loopback only, no TLS, no listing, no write methods.
+- Symlinks are resolved and re-checked against the mount when a request arrives, and the file is read afterwards. A link swapped between that check and the read (time-of-check to time-of-use) can still leave the mount, so serve only folders that no untrusted party can write to.
 
 ## Layout
 

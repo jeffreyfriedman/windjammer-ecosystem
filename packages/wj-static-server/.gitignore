@@ -1,0 +1,5 @@
+build/
+.wj-cache/
+target/
+# Created and removed by tests/static_server_test.wj (a file name holding a backslash)
+tests/fixtures/tree/site\\secret.txt

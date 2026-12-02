@@ -124,6 +124,7 @@ fn pcm16_file(samples: Vec<int>, channels: int, rate: int) -> Vec<u8> {
     riff([chunk("fmt ", fmt_body(1, channels, rate, 16)), chunk("data", data)])
 }
 
+@test
 fn test_encode_header_matches_golden_bytes() {
     let wav = encode_f32(tone(8000, 440.0, 800, 0.5), 1, 8000) ?? []
     assert_eq(wav.len() as int, 1644)
@@ -131,6 +132,7 @@ fn test_encode_header_matches_golden_bytes() {
     assert_eq(hex_range(wav, 44, 60), GOLDEN_FIRST_SAMPLES)
 }
 
+@test
 fn test_parse_reads_encoded_header() {
     let wav = encode_f32(tone(8000, 440.0, 800, 0.5), 1, 8000) ?? []
     match parse(wav) {
@@ -153,6 +155,7 @@ fn test_parse_reads_encoded_header() {
     }
 }
 
+@test
 fn test_round_trip_within_quantisation_step() {
     let input = tone(44100, 440.0, 4410, 0.8)
     let wav = encode_f32(input, 1, 44100) ?? []
@@ -170,6 +173,7 @@ fn test_round_trip_within_quantisation_step() {
     assert(worst <= 0.5 / 32768.0 + 0.000001, "round trip error ${worst} exceeds half a 16-bit step")
 }
 
+@test
 fn test_round_trip_stereo_ramp_and_clamping() {
     let input: Vec<f32> = [0.0, -1.0, 0.5, -0.5, 1.0, 0.25, 2.0, -2.0]
     let wav = encode_f32(input, 2, 22050) ?? []
@@ -190,6 +194,7 @@ fn test_round_trip_stereo_ramp_and_clamping() {
     assert(((out[2] - 0.5) as f64).abs() < 0.0001, "interleave order kept")
 }
 
+@test
 fn test_quantize_rounds_half_away_from_zero() {
     assert_eq(quantize(0.0) as int, 0)
     assert_eq(quantize(1.0) as int, 32767)
@@ -200,6 +205,7 @@ fn test_quantize_rounds_half_away_from_zero() {
     assert_eq(quantize(5.0) as int, 32767)
 }
 
+@test
 fn test_encode_i16_round_trips_exactly() {
     let input: Vec<i16> = [0, 1, -1, 32767, -32768, 1234, -4321]
     let wav = encode_i16(input, 1, 16000) ?? []
@@ -211,12 +217,14 @@ fn test_encode_i16_round_trips_exactly() {
     assert_eq((out[6] * 32768.0) as int, -4321)
 }
 
+@test
 fn test_encode_rejects_bad_rate_and_channels() {
     assert_eq(encode_i16([0], 0, 8000).is_err(), true)
     assert_eq(encode_i16([0], 1, 0).is_err(), true)
     assert_eq(encode_f32([0.0], 70000, 8000).is_err(), true)
 }
 
+@test
 fn test_encode_is_deterministic() {
     let a = encode_f32(tone(8000, 440.0, 800, 0.5), 1, 8000) ?? []
     let b = encode_f32(tone(8000, 440.0, 800, 0.5), 1, 8000) ?? []
@@ -224,11 +232,13 @@ fn test_encode_is_deterministic() {
     assert_eq(a.len() as int, 1644)
 }
 
+@test
 fn test_silence_encodes_to_zero_samples() {
     let wav = encode_f32([0.0, 0.0, 0.0, 0.0], 1, 8000) ?? []
     assert_eq(hex_range(wav, 44, 52), "0000000000000000")
 }
 
+@test
 fn test_truncated_input() {
     let wav = encode_f32(tone(8000, 440.0, 800, 0.5), 1, 8000) ?? []
     let mut short: Vec<u8> = []
@@ -262,6 +272,7 @@ fn test_truncated_input() {
     assert_eq(decode(inside_fmt).is_err(), true)
 }
 
+@test
 fn test_header_prefix_of_first_44_bytes() {
     let wav = encode_f32(tone(8000, 440.0, 800, 0.5), 1, 8000) ?? []
     let mut prefix: Vec<u8> = []
@@ -281,6 +292,7 @@ fn test_header_prefix_of_first_44_bytes() {
     assert_eq(error_text(parse(prefix)), "chunk extends past the end of the input")
 }
 
+@test
 fn test_bad_magic() {
     let mut wav = encode_f32([0.0, 0.0], 1, 8000) ?? []
     wav[0] = 88 as u8
@@ -291,6 +303,7 @@ fn test_bad_magic() {
     assert_eq(decode(wav2).is_err(), true)
 }
 
+@test
 fn test_missing_chunks() {
     let only_fmt = riff([chunk("fmt ", fmt_body(1, 1, 8000, 16))])
     assert_eq(error_text(parse(only_fmt)), "no data chunk before the end of the input")
@@ -298,6 +311,7 @@ fn test_missing_chunks() {
     assert_eq(error_text(parse(only_data)), "no fmt chunk before the end of the input")
 }
 
+@test
 fn test_bad_fmt_chunks() {
     let short_fmt = riff([chunk("fmt ", bytes_of([1, 0, 1, 0])), chunk("data", bytes_of([0, 0]))])
     assert_eq(error_text(parse(short_fmt)), "malformed fmt chunk")
@@ -309,6 +323,7 @@ fn test_bad_fmt_chunks() {
     assert_eq(error_text(parse(adpcm)), "unsupported sample format")
 }
 
+@test
 fn test_unknown_chunks_are_skipped_with_odd_padding() {
     // LIST (even size), a 3-byte junk chunk (odd size, one pad byte) before fmt, and another after fmt.
     let wav = riff([
@@ -333,6 +348,7 @@ fn test_unknown_chunks_are_skipped_with_odd_padding() {
     assert_eq(samples[1], -0.5 as f32)
 }
 
+@test
 fn test_chunk_after_data_is_ignored() {
     let wav = riff([
         chunk("fmt ", fmt_body(1, 1, 8000, 16)),
@@ -342,6 +358,7 @@ fn test_chunk_after_data_is_ignored() {
     assert_eq((decode(wav) ?? []).len() as int, 1)
 }
 
+@test
 fn test_extensible_header_is_recognised() {
     // WAVE_FORMAT_EXTENSIBLE: tag 0xFFFE, 22 extra bytes: cbSize 22, valid bits 24, channel mask 3, then the GUID
     // whose first two bytes are the real format code (1 = PCM).
@@ -374,11 +391,13 @@ fn test_extensible_header_is_recognised() {
     assert_eq(out[1], -0.5 as f32)
 }
 
+@test
 fn test_extensible_with_short_fmt_is_rejected() {
     let wav = riff([chunk("fmt ", fmt_body(65534, 2, 48000, 16)), chunk("data", bytes_of([0, 0, 0, 0]))])
     assert_eq(error_text(parse(wav)), "malformed fmt chunk")
 }
 
+@test
 fn test_zero_length_data() {
     let wav = encode_f32([], 1, 8000) ?? []
     assert_eq(wav.len() as int, 44)
@@ -396,6 +415,7 @@ fn test_zero_length_data() {
     assert_eq((decode(wav) ?? sentinel).len() as int, 0)
 }
 
+@test
 fn test_partial_trailing_frame_is_dropped() {
     let wav = riff([chunk("fmt ", fmt_body(1, 2, 8000, 16)), chunk("data", bytes_of([0, 0, 0, 0, 1, 0]))])
     match parse(wav) {
@@ -405,6 +425,7 @@ fn test_partial_trailing_frame_is_dropped() {
     assert_eq((decode(wav) ?? []).len() as int, 2)
 }
 
+@test
 fn test_streamed_data_size_runs_to_end() {
     let mut wav = riff([chunk("fmt ", fmt_body(1, 1, 8000, 16)), chunk("data", bytes_of([0, 64, 0, 64, 0, 64]))])
     // Overwrite the data size (bytes 40..44) with 0xFFFFFFFF.
@@ -419,6 +440,7 @@ fn test_streamed_data_size_runs_to_end() {
     }
 }
 
+@test
 fn test_decode_pcm24_pcm32_and_float32() {
     let pcm24 = riff([chunk("fmt ", fmt_body(1, 1, 8000, 24)), chunk("data", bytes_of([0, 0, 64, 0, 0, 192, 255, 255, 127]))])
     let a = decode(pcm24) ?? []
@@ -453,6 +475,7 @@ fn test_decode_pcm24_pcm32_and_float32() {
     assert_eq(c[3], 0.0 as f32)
 }
 
+@test
 fn test_decode_rejects_unsupported_depth() {
     let pcm8 = riff([chunk("fmt ", fmt_body(1, 1, 8000, 8)), chunk("data", bytes_of([128, 128]))])
     assert_eq(error_text(parse(pcm8)), "ok")
@@ -461,6 +484,7 @@ fn test_decode_rejects_unsupported_depth() {
     assert_eq(decode(float64).is_err(), true)
 }
 
+@test
 fn test_duration_of_one_second() {
     let wav = encode_f32(tone(24000, 220.0, 24000, 0.3), 1, 24000) ?? []
     match parse(wav) {

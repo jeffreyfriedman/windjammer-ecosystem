@@ -31,7 +31,7 @@ pub enum WavError {
     BadMagic,
     /// A chunk claims more bytes than the input holds (the `fmt ` chunk, or the data chunk in `parse`).
     Truncated,
-    /// The input ended before a `fmt ` chunk.
+    /// No `fmt ` chunk was found before the data: the input ended first, or a `data` chunk came before the `fmt ` chunk.
     MissingFormat,
     /// The input ended before a `data` chunk.
     MissingData,
@@ -259,8 +259,8 @@ fn supported(info: WavInfo) -> bool {
     }
 }
 
-/// Decode every sample to `f32`, interleaved by channel. PCM maps to -1.0..1.0; float32 samples pass through as
-/// stored, including infinity, negative infinity and NaN (they are not clamped). Handles PCM16, PCM24, PCM32 and float32; other depths return
+/// Decode every sample to `f32`, interleaved by channel. PCM maps to -1.0..1.0; float32 samples pass through
+/// unclamped, including infinity, negative infinity and NaN (a NaN stays NaN, but its payload bits are not preserved). Handles PCM16, PCM24, PCM32 and float32; other depths return
 /// `WavError::Unsupported`.
 pub fn decode(bytes: Vec<u8>) -> Result<Vec<f32>, WavError> {
     let info = parse(bytes)?

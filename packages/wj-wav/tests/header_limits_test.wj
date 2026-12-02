@@ -143,5 +143,35 @@ fn test_float_infinity_and_nan_pass_through() {
     assert_eq(samples[1].is_infinite(), true)
     assert_eq(samples[1] < samples[3], true)
     assert_eq(samples[2].is_nan(), true)
+    // WORKAROUND(eco-pr23-f32-literal): assert_eq(x, 1.0) with a bare float literal
     assert_eq(samples[3], 1.0 as f32)
+}
+
+// Stereo PCM16 whose block_align is 2: one frame needs 4 bytes, so a 2-byte stride would read past the data.
+fn short_block_align_file() -> Vec<u8> {
+    let mut b = tag([], "RIFF")
+    b = le32(b, 4 + 24 + 12)
+    b = tag(b, "WAVE")
+    b = tag(b, "fmt ")
+    b = le32(b, 16)
+    b = le16(b, 1)
+    b = le16(b, 2)
+    b = le32(b, 8000)
+    b = le32(b, 32000)
+    b = le16(b, 2)
+    b = le16(b, 16)
+    b = tag(b, "data")
+    b = le32(b, 4)
+    b = le16(b, 1)
+    le16(b, 2)
+}
+
+@test
+fn test_block_align_smaller_than_one_frame_is_bad_format() {
+    let rejected = match parse(short_block_align_file()) {
+        Ok(_) => false,
+        Err(e) => e == WavError::BadFormat,
+    }
+    assert_eq(rejected, true)
+    assert_eq(decode(short_block_align_file()).is_err(), true)
 }

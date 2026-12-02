@@ -3,7 +3,7 @@
 Read and write RIFF/WAVE audio from byte slices. No file system access: pass bytes in, get bytes or samples out.
 
 - Parse a header into `WavInfo` (channels, sample rate, bit depth, PCM or float, frame count, data offset).
-- Decode PCM16, PCM24, PCM32 and float32 to interleaved `f32` samples. PCM maps to -1.0 to 1.0; float32 samples pass through as stored, including infinity and NaN.
+- Decode PCM16, PCM24, PCM32 and float32 to interleaved `f32` samples. PCM maps to -1.0 to 1.0; float32 samples pass through unclamped, including infinity and NaN (a NaN stays NaN; its payload bits are not preserved).
 - Encode `f32` or `i16` samples to a canonical 44-byte-header PCM16 WAV; the output is deterministic.
 - Skips unknown chunks (`LIST`, `fact`, ...), honours the odd-size pad byte, recognises `WAVE_FORMAT_EXTENSIBLE`.
 - Bad input returns a `WavError`; nothing panics.

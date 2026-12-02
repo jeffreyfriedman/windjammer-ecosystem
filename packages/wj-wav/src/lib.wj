@@ -35,7 +35,8 @@ pub enum WavError {
     MissingFormat,
     /// The input ended before a `data` chunk.
     MissingData,
-    /// The `fmt ` chunk is shorter than 16 bytes or describes zero channels, a zero rate or a bad frame size.
+    /// The `fmt ` chunk is shorter than 16 bytes or describes zero channels, a zero rate or a bad frame size; from the
+    /// encoders, arguments that do not make a valid header (see `encode_i16`).
     BadFormat,
     /// A format code or bit depth that this package does not decode.
     Unsupported,
@@ -206,7 +207,11 @@ fn float32_magnitude(bits: int) -> f64 {
     let exponent = (bits >> 23) & 255
     let mantissa = bits & 8388607
     if exponent == 255 {
-        return 3.4028234663852886e38
+        // An all-ones exponent is infinity (zero mantissa) or NaN (any other mantissa); the sign is applied by the caller.
+        if mantissa == 0 {
+            return f64::INFINITY
+        }
+        return f64::NAN
     }
     if exponent == 0 {
         return (mantissa as f64) * 1.401298464324817e-45
@@ -255,7 +260,7 @@ fn supported(info: WavInfo) -> bool {
 }
 
 /// Decode every sample to `f32`, interleaved by channel. PCM maps to -1.0..1.0; float32 samples pass through as
-/// stored (NaN and infinity are not clamped). Handles PCM16, PCM24, PCM32 and float32; other depths return
+/// stored, including infinity, negative infinity and NaN (they are not clamped). Handles PCM16, PCM24, PCM32 and float32; other depths return
 /// `WavError::Unsupported`.
 pub fn decode(bytes: Vec<u8>) -> Result<Vec<f32>, WavError> {
     let info = parse(bytes)?
@@ -295,10 +300,15 @@ fn write_header(channels: int, sample_rate: int, data_len: int) -> Vec<u8> {
     push_u32(out, data_len)
 }
 
-/// Encode 16-bit samples (interleaved by channel) as a canonical 44-byte-header PCM16 WAV. `channels` and
-/// `sample_rate` must be positive and every header field must fit 32 bits, or `WavError::BadFormat` is returned.
+/// Encode 16-bit samples (interleaved by channel) as a canonical 44-byte-header PCM16 WAV. `WavError::BadFormat` is
+/// returned unless `channels` and `sample_rate` are positive, the frame size (`channels * 2`, a 16-bit field) fits 16
+/// bits, so at most 32767 channels, every other header field fits 32 bits, and the sample count is a whole number of
+/// frames (a multiple of `channels`).
 pub fn encode_i16(samples: Vec<i16>, channels: int, sample_rate: int) -> Result<Vec<u8>, WavError> {
-    if channels < 1 || channels > 65535 || sample_rate < 1 {
+    if channels < 1 || channels * 2 > 65535 || sample_rate < 1 {
+        return Err(WavError::BadFormat)
+    }
+    if (samples.len() as int) % channels != 0 {
         return Err(WavError::BadFormat)
     }
     // Every header field is an unsigned 32-bit value on disk: refuse what would be truncated.

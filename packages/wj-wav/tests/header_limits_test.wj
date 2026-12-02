@@ -67,8 +67,81 @@ fn test_encode_rejects_rate_that_does_not_fit_32_bits() {
     }
 }
 
+// `n` zero samples.
+fn silence(n: int) -> Vec<i16> {
+    let mut out: Vec<i16> = []
+    let mut i = 0
+    while i < n {
+        out.push(0 as i16)
+        i = i + 1
+    }
+    out
+}
+
 @test
 fn test_encode_rejects_byte_rate_that_does_not_fit_32_bits() {
-    // 48 kHz x 65535 channels x 2 bytes overflows the 32-bit byte-rate field.
-    assert_eq(encode_i16([0], 65535, 48000).is_err(), true)
+    // 100 kHz x 32767 channels x 2 bytes overflows the 32-bit byte-rate field; one whole frame of samples.
+    assert_eq(encode_i16(silence(32767), 32767, 100000).is_err(), true)
+}
+
+@test
+fn test_encode_rejects_a_frame_size_that_does_not_fit_16_bits() {
+    // block_align is channels * 2 in a 16-bit field: 40000 channels would write 80000 and read back as a bad format.
+    match encode_i16(silence(40000), 40000, 8000) {
+        Err(e) => match e {
+            WavError::BadFormat => {},
+            _ => assert(false, "expected BadFormat for 40000 channels"),
+        },
+        Ok(_) => assert(false, "encode_i16 accepted 40000 channels, whose block_align does not fit 16 bits"),
+    }
+    // The largest channel count that fits still round-trips.
+    match encode_i16(silence(32767), 32767, 8000) {
+        Ok(bytes) => {
+            let align = match parse(bytes) {
+                Ok(info) => info.block_align,
+                Err(_) => 0,
+            }
+            assert_eq(align, 65534)
+        },
+        Err(_) => assert(false, "encode_i16 refused 32767 channels"),
+    }
+}
+
+@test
+fn test_encode_rejects_a_partial_last_frame() {
+    assert_eq(encode_i16(silence(3), 2, 8000).is_err(), true)
+    assert_eq(encode_i16(silence(4), 2, 8000).is_ok(), true)
+}
+
+// Mono float32 holding +infinity, -infinity, NaN and 1.0.
+fn special_floats_file() -> Vec<u8> {
+    let mut b = tag([], "RIFF")
+    b = le32(b, 4 + 24 + 8 + 16)
+    b = tag(b, "WAVE")
+    b = tag(b, "fmt ")
+    b = le32(b, 16)
+    b = le16(b, 3)
+    b = le16(b, 1)
+    b = le32(b, 8000)
+    b = le32(b, 32000)
+    b = le16(b, 4)
+    b = le16(b, 32)
+    b = tag(b, "data")
+    b = le32(b, 16)
+    b = le32(b, 2139095040)
+    b = le32(b, 4286578688)
+    b = le32(b, 2143289344)
+    le32(b, 1065353216)
+}
+
+@test
+fn test_float_infinity_and_nan_pass_through() {
+    let samples = decode(special_floats_file()) ?? []
+    assert_eq(samples.len(), 4)
+    assert_eq(samples[0].is_infinite(), true)
+    assert_eq(samples[0] > samples[3], true)
+    assert_eq(samples[1].is_infinite(), true)
+    assert_eq(samples[1] < samples[3], true)
+    assert_eq(samples[2].is_nan(), true)
+    assert_eq(samples[3], 1.0 as f32)
 }

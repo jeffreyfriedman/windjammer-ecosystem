@@ -3,7 +3,7 @@
 Read and write RIFF/WAVE audio from byte slices. No file system access: pass bytes in, get bytes or samples out.
 
 - Parse a header into `WavInfo` (channels, sample rate, bit depth, PCM or float, frame count, data offset).
-- Decode PCM16, PCM24, PCM32 and float32 to interleaved `f32` samples in -1.0 to 1.0.
+- Decode PCM16, PCM24, PCM32 and float32 to interleaved `f32` samples. PCM maps to -1.0 to 1.0; float32 samples pass through as stored, including infinity and NaN.
 - Encode `f32` or `i16` samples to a canonical 44-byte-header PCM16 WAV; the output is deterministic.
 - Skips unknown chunks (`LIST`, `fact`, ...), honours the odd-size pad byte, recognises `WAVE_FORMAT_EXTENSIBLE`.
 - Bad input returns a `WavError`; nothing panics.
@@ -27,6 +27,7 @@ pub fn describe(error: WavError) -> string
 - `WavError`: `TooShort`, `BadMagic`, `Truncated`, `MissingFormat`, `MissingData`, `BadFormat`, `Unsupported`.
 - Samples convert with a scale of 32768 in both directions (`quantize` rounds, then clamps to -32768..32767), so a round trip is within half a 16-bit step, except that 1.0 encodes as 32767.
 - A trailing partial frame in the data chunk is ignored.
+- `encode_i16` and `encode_f32` return `BadFormat` when `channels` or `sample_rate` is not positive, `channels` is above 32767 (the frame size `channels * 2` is a 16-bit header field), another header field would not fit 32 bits, or the sample count is not a multiple of `channels` (a partial last frame).
 
 ## Example
 
@@ -75,6 +76,7 @@ Run with `wj run --interpret --allow fs.write --allow fs.read --allow console ma
 ```
 src/lib.wj
 tests/wav_test.wj
+tests/header_limits_test.wj
 ```
 
 ## Build / test

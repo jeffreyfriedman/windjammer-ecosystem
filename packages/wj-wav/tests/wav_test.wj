@@ -205,7 +205,7 @@ fn test_encode_i16_round_trips_exactly() {
     let wav = encode_i16(input, 1, 16000) ?? []
     let out = decode(wav) ?? []
     assert_eq(out.len() as int, 7)
-    assert_eq(out[4], -1.0)
+    assert_eq(out[4], -1.0 as f32)
     assert_eq((out[3] * 32768.0) as int, 32767)
     assert_eq((out[6] * 32768.0) as int, -4321)
 }
@@ -327,8 +327,8 @@ fn test_unknown_chunks_are_skipped_with_odd_padding() {
     }
     let samples = decode(wav) ?? []
     assert_eq(samples.len() as int, 2)
-    assert_eq(samples[0], 0.5)
-    assert_eq(samples[1], -0.5)
+    assert_eq(samples[0], 0.5 as f32)
+    assert_eq(samples[1], -0.5 as f32)
 }
 
 fn test_chunk_after_data_is_ignored() {
@@ -367,8 +367,8 @@ fn test_extensible_header_is_recognised() {
     }
     let out = decode(wav) ?? []
     assert_eq(out.len() as int, 2)
-    assert_eq(out[0], 0.5)
-    assert_eq(out[1], -0.5)
+    assert_eq(out[0], 0.5 as f32)
+    assert_eq(out[1], -0.5 as f32)
 }
 
 fn test_extensible_with_short_fmt_is_rejected() {
@@ -387,7 +387,9 @@ fn test_zero_length_data() {
         },
         Err(e) => assert(false, describe(e)),
     }
-    assert_eq((decode(wav) ?? [1.0]).len() as int, 0)
+    let mut sentinel: Vec<f32> = []
+    sentinel.push(1.0)
+    assert_eq((decode(wav) ?? sentinel).len() as int, 0)
 }
 
 fn test_partial_trailing_frame_is_dropped() {
@@ -417,13 +419,13 @@ fn test_decode_pcm24_pcm32_and_float32() {
     let pcm24 = riff([chunk("fmt ", fmt_body(1, 1, 8000, 24)), chunk("data", bytes_of([0, 0, 64, 0, 0, 192, 255, 255, 127]))])
     let a = decode(pcm24) ?? []
     assert_eq(a.len() as int, 3)
-    assert_eq(a[0], 0.5)
-    assert_eq(a[1], -0.5)
+    assert_eq(a[0], 0.5 as f32)
+    assert_eq(a[1], -0.5 as f32)
     let pcm32 = riff([chunk("fmt ", fmt_body(1, 1, 8000, 32)), chunk("data", bytes_of([0, 0, 0, 64, 0, 0, 0, 192]))])
     let b = decode(pcm32) ?? []
     assert_eq(b.len() as int, 2)
-    assert_eq(b[0], 0.5)
-    assert_eq(b[1], -0.5)
+    assert_eq(b[0], 0.5 as f32)
+    assert_eq(b[1], -0.5 as f32)
     // IEEE 754: 0.5 = 0x3F000000, -0.25 = 0xBE800000, 1.0 = 0x3F800000, 0.0.
     let flt = riff([chunk("fmt ", fmt_body(3, 1, 8000, 32)), chunk("data", bytes_of([0, 0, 0, 63, 0, 0, 128, 190, 0, 0, 128, 63, 0, 0, 0, 0]))])
     match parse(flt) {
@@ -438,10 +440,10 @@ fn test_decode_pcm24_pcm32_and_float32() {
     }
     let c = decode(flt) ?? []
     assert_eq(c.len() as int, 4)
-    assert_eq(c[0], 0.5)
-    assert_eq(c[1], -0.25)
-    assert_eq(c[2], 1.0)
-    assert_eq(c[3], 0.0)
+    assert_eq(c[0], 0.5 as f32)
+    assert_eq(c[1], -0.25 as f32)
+    assert_eq(c[2], 1.0 as f32)
+    assert_eq(c[3], 0.0 as f32)
 }
 
 fn test_decode_rejects_unsupported_depth() {

@@ -12,10 +12,12 @@ use crate::looks_like_text
 use crate::serve_on
 use std::collections::HashMap
 use std::fs
+use std::path
 use std::http::{HttpMethod, ServerRequest}
 
 // Fixture tree: site/ is mounted at /, data/ at /data; secret.txt sits outside both; site/link.txt and
-// site/assets/alias.dat are symlinks to it, site/assets/inner.dat a symlink that stays inside site/.
+// site/assets/alias.dat are symlinks to it, site/assets/inner.dat a symlink that stays inside site/. site/bs.txt links
+// to `../site\secret.txt`, a sibling of site/ whose name starts with `site` and a backslash; the test creates that file.
 
 fn fixture() -> StaticServer {
     match StaticServer::new([mount("/", "tests/fixtures/tree/site"), mount("/data", "tests/fixtures/tree/data")]) {
@@ -102,6 +104,27 @@ fn test_symlinks_that_leave_the_root_are_refused() {
     assert_eq(status_of(s, get, "/link.txt"), 404)
     assert_eq(status_of(s, get, "/assets/alias.dat"), 404)
     assert_eq(resolve(s, "/link.txt").is_none(), true)
+}
+
+@test
+fn test_a_backslash_named_sibling_of_the_mount_is_outside_it() {
+    // Where a backslash is an ordinary filename character (the platform's own path logic says so), the file
+    // `site\secret.txt` next to site/ is not inside site/, so the symlink to it must not be served. Where a backslash
+    // separates components the name cannot exist as a sibling, and there is nothing to check.
+    let sibling = "tests/fixtures/tree/site\\secret.txt"
+    let name = path::file_name(sibling) ?? ""
+    if name != "site\\secret.txt" {
+        return
+    }
+    assert_eq(fs::write(sibling, "outside\n").is_ok(), true)
+    // The link resolves, so a 404 below comes from the confinement check, not from a missing target.
+    let target_exists = fs::canonicalize("tests/fixtures/tree/site/bs.txt").is_ok()
+    let found = resolve(fixture(), "/bs.txt")
+    let status = status_of(fixture(), HttpMethod::GET, "/bs.txt")
+    let _ = fs::remove_file(sibling)
+    assert_eq(target_exists, true)
+    assert_eq(found.is_none(), true)
+    assert_eq(status, 404)
 }
 
 @test

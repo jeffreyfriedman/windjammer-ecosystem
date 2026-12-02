@@ -58,10 +58,22 @@ fn test_dot_directories_are_not_served() {
 }
 
 @test
+fn test_symlinks_to_dotfiles_are_not_served() {
+    // The rule applies to the resolved path below the mount too: visible.txt -> .dot.txt and
+    // peek.txt -> .hidden/note.txt have plain URL names but reach a dotfile.
+    let s = site()
+    assert_eq(resolve(s, "/visible.txt").is_none(), true)
+    assert_eq(handle(s, get("/visible.txt")).status, 404)
+    assert_eq(handle(s, get("/peek.txt")).status, 404)
+}
+
+@test
 fn test_dotfiles_are_served_after_opting_in() {
     let s = with_dotfiles(site(), true)
     assert_eq(handle(s, get("/.dot.txt")).status, 200)
     assert_eq(handle(s, get("/.hidden/note.txt")).status, 200)
+    assert_eq(handle(s, get("/visible.txt")).status, 200)
+    assert_eq(handle(s, get("/peek.txt")).status, 200)
 }
 
 @test

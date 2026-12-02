@@ -5,6 +5,7 @@
 use std::encoding
 use std::fs
 use std::http
+use std::path
 
 /// The content security policy sent by default: everything from the same origin, images also from `data:` URLs,
 /// no plugins.
@@ -143,64 +144,42 @@ fn pick_mount(roots: Roots, rel: string) -> Option<Mount> {
     best
 }
 
-// The folder containing `path`: everything before the last separator ("/" or a backslash), the root for a top-level entry,
-// a drive root (`C:` plus separator) kept whole, and None at the root. Pure string logic, so it needs no filesystem call.
-// WORKAROUND(eco-pr23-fs-parent): fs::parent(path)
-fn parent_of(path: string) -> Option<string> {
-    let slash = path.rfind("/")
-    let back = path.rfind("\\")
-    let mut at = slash
-    match back {
-        Some(b) => {
-            match slash {
-                Some(s) => {
-                    if b > s {
-                        at = back
-                    }
-                },
-                None => {
-                    at = back
-                },
-            }
-        },
-        None => {},
+// The folder containing the canonical path `full`, or None at a root. The final component is whatever the platform's
+// own path logic (`path::file_name`) calls the file name, so the platform decides which characters separate
+// components: on Windows a backslash does, elsewhere it is an ordinary filename character and `/srv/site\x` is a
+// sibling of `/srv/site`, not a file inside it. A root (`/`, `C:\`) is kept whole.
+// WORKAROUND(eco-pr23-fs-parent): fs::parent(full)
+fn parent_of(full: string) -> Option<string> {
+    let name = path::file_name(full)?
+    let head = full.substring(0, full.len() - name.len())
+    // `head` ends with the one separator before the name; drop it unless what is left is a root.
+    let trimmed = head.substring(0, head.len() - 1)
+    if trimmed == "" || path::file_name(trimmed).is_none() {
+        return Some(head)
     }
-    match at {
-        Some(i) => {
-            if i == 0 {
-                if path.len() > 1 {
-                    return Some(path.substring(0, 1))
-                }
-                return None
-            }
-            if i == 2 && path.substring(1, 2) == ":" {
-                if path.len() > 3 {
-                    return Some(path.substring(0, 3))
-                }
-                return None
-            }
-            Some(path.substring(0, i))
-        },
-        None => None,
-    }
+    Some(trimmed)
 }
 
-// True when `real` is `folder` or lies below it. Walks the parent chain with the platform path logic and compares
-// whole paths, so no separator or path layout is assumed. Both arguments are canonical.
-fn within(real: string, folder: string) -> bool {
+// The names between `folder` and `real` (innermost first, `real`'s own name leading) when `real` is `folder` or lies
+// below it; None when it lies outside. Walks the parent chain with the platform path logic and compares whole
+// canonical paths, so no separator or path layout is assumed. Both arguments are canonical.
+fn names_below(real: string, folder: string) -> Option<Vec<string>> {
+    let mut names: Vec<string> = Vec::new()
     let mut cur = real
     loop {
         if cur == folder {
-            return true
+            return Some(names)
         }
+        let name = path::file_name(cur)?
+        names.push(name)
         match parent_of(cur) {
             Some(p) => {
                 if p == cur || p == "" {
-                    return false
+                    return None
                 }
                 cur = p
             },
-            None => return false,
+            None => return None,
         }
     }
 }
@@ -208,7 +187,8 @@ fn within(real: string, folder: string) -> bool {
 /// Maps a decoded URL path to the real path of a regular file under one mount, or None. This is the only place a
 /// path is trusted: it rejects relative paths, backslashes, NUL bytes and `..` segments, resolves the result with
 /// symlinks evaluated, and re-checks that it is still inside the mount folder. A directory has no listing; a URL
-/// ending in `/` maps to that folder's `index.html`. Names starting with `.` are refused unless `with_dotfiles` allows them.
+/// ending in `/` maps to that folder's `index.html`. Names starting with `.` are refused unless `with_dotfiles` allows
+/// them, both in the URL and in the resolved path below the mount (a symlink to a dotfile is refused too).
 pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
     if url_path.contains("\\") || url_path.contains("\u{0}") || !url_path.starts_with("/") {
         return None
@@ -240,8 +220,15 @@ pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
         rel = "${rel}/index.html"
     }
     let real = fs::canonicalize("${m.folder}${rel}").ok()?
-    if !within(real, m.folder) {
-        return None
+    // Confinement and the dotfile rule are checked again on the resolved path, so a symlink can neither leave the
+    // mount nor reach a dotfile (`visible.txt -> .env`) that its URL does not name.
+    let names = names_below(real, m.folder)?
+    if !server.dotfiles {
+        for name in names {
+            if name.starts_with(".") {
+                return None
+            }
+        }
     }
     let meta = fs::metadata(real).ok()?
     if !meta.is_file() {

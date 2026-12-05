@@ -66,7 +66,7 @@ pub fn try_send_bounded<T>(tx: BoundedSender<T>, value: T) -> (BoundedSender<T>,
 }
 
 /// Blocking receive; returns (receiver, Some(value)) or (receiver, None) if closed.
-pub fn recv<T>(rx: Receiver<T>) -> (Receiver<T>, Option<T>) {
+pub fn recv<T>(rx: Receiver<T>) -> (Receiver<T>, T?) {
     match rx.rx.recv() {
         Ok(v) => (rx, Some(v)),
         Err(_) => (rx, None),
@@ -74,7 +74,7 @@ pub fn recv<T>(rx: Receiver<T>) -> (Receiver<T>, Option<T>) {
 }
 
 /// Non-blocking receive: (receiver, present, value_or_none).
-pub fn try_recv<T>(rx: Receiver<T>) -> (Receiver<T>, bool, Option<T>) {
+pub fn try_recv<T>(rx: Receiver<T>) -> (Receiver<T>, bool, T?) {
     match rx.rx.try_recv() {
         Ok(v) => (rx, true, Some(v)),
         Err(_) => (rx, false, None),

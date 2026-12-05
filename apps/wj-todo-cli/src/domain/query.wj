@@ -52,7 +52,7 @@ pub fn done_count(todos: Vec<Todo>) -> int {
     counts.2
 }
 
-pub fn find_by_id(todos: Vec<Todo>, id: int) -> Option<Todo> {
+pub fn find_by_id(todos: Vec<Todo>, id: int) -> Todo? {
     for todo in todos {
         if todo.id == id {
             return Some(todo)
@@ -79,7 +79,7 @@ pub fn require_only_pending(todos: Vec<Todo>) -> Result<Todo, string> {
 }
 
 /// The only pending todo when exactly one is open.
-pub fn only_pending(todos: Vec<Todo>) -> Option<Todo> {
+pub fn only_pending(todos: Vec<Todo>) -> Todo? {
     let pending = filter_pending(todos)
     if pending.len() != 1 {
         return None

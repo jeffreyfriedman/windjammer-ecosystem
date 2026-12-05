@@ -1,6 +1,6 @@
 pub struct Token {
     pub access: string,
-    pub refresh: Option<string>,
+    pub refresh: string?,
     pub lifetime: int,
 }
 

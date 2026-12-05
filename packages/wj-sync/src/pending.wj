@@ -16,7 +16,7 @@ pub type PendingInt = Pending<int>
 pub type PendingShared = Pending<SharedInt>
 
 /// Block until pending work completes (consumes the handle).
-pub fn wait<T>(pending: Pending<T>) -> Option<T> {
+pub fn wait<T>(pending: Pending<T>) -> T? {
     let Pending { rx } = pending
     match rx.recv() {
         Ok(v) => Some(v),

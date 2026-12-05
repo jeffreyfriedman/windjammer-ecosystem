@@ -13,11 +13,11 @@ impl<T> Stack<T> {
         self.items.push(item)
     }
 
-    fn pop(self) -> Option<T> {
+    fn pop(self) -> T? {
         self.items.pop()
     }
 
-    fn peek(self) -> Option<T> {
+    fn peek(self) -> T? {
         if self.items.len() == 0 {
             return None
         }

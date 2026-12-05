@@ -104,7 +104,7 @@ fn slice(buf: Vec<u8>, from: int, to: int) -> Vec<u8> {
 }
 
 /// Decode one reply from `buf[at..]`. `Ok(None)` means more bytes are needed.
-fn parse_at(buf: Vec<u8>, at: int, depth: int) -> Result<Option<Parsed>, string> {
+fn parse_at(buf: Vec<u8>, at: int, depth: int) -> Result<Parsed?, string> {
     if depth > 32 {
         return Err("reply nested too deeply")
     }
@@ -183,7 +183,7 @@ fn parse_at(buf: Vec<u8>, at: int, depth: int) -> Result<Option<Parsed>, string>
 }
 
 /// Decode one reply from the front of `buf`; `Ok(None)` when it is incomplete.
-pub fn parse_reply(buf: Vec<u8>) -> Result<Option<Parsed>, string> {
+pub fn parse_reply(buf: Vec<u8>) -> Result<Parsed?, string> {
     parse_at(buf, 0, 0)
 }
 

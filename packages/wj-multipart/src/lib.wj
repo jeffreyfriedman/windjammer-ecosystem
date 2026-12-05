@@ -104,7 +104,7 @@ pub fn format_multipart(boundary: string, parts: Vec<Part>) -> string {
 }
 
 /// First field body for `name` (any part; files included).
-pub fn get_field(parts: Vec<Part>, name: string) -> Option<string> {
+pub fn get_field(parts: Vec<Part>, name: string) -> string? {
     let mut i = 0
     while i < parts.len() {
         let part = parts[i]
@@ -155,7 +155,7 @@ pub fn get_field_or(parts: Vec<Part>, name: string, default: string) -> string {
 }
 
 /// First file part named `name` (requires non-empty filename).
-pub fn get_file(parts: Vec<Part>, name: string) -> Option<Part> {
+pub fn get_file(parts: Vec<Part>, name: string) -> Part? {
     let mut i = 0
     while i < parts.len() {
         let part = parts[i]
@@ -240,7 +240,7 @@ pub fn require_text(parts: Vec<Part>) -> Result<int, string> {
 }
 
 /// First part name in encounter order, if any.
-pub fn first_field_name(parts: Vec<Part>) -> Option<string> {
+pub fn first_field_name(parts: Vec<Part>) -> string? {
     let names = field_names(parts)
     if names.len() == 0 {
         return None
@@ -343,7 +343,7 @@ fn strip_closing(body: string, close: string) -> string {
     }
 }
 
-fn disposition_attr(header: string, key: string) -> Option<string> {
+fn disposition_attr(header: string, key: string) -> string? {
     let needle = "${key}=\""
     match after_first(header, needle) {
         Some(rest) => {
@@ -377,14 +377,14 @@ fn strip_quotes(text: string) -> string {
     t
 }
 
-fn after_first(hay: string, needle: string) -> Option<string> {
+fn after_first(hay: string, needle: string) -> string? {
     match split_once(hay, needle) {
         Some(parts) => Some(parts.1),
         None => None,
     }
 }
 
-fn before_first(hay: string, needle: string) -> Option<string> {
+fn before_first(hay: string, needle: string) -> string? {
     match split_once(hay, needle) {
         Some(parts) => Some(parts.0),
         None => None,

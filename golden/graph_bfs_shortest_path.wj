@@ -3,7 +3,7 @@
 use std::collections::VecDeque
 use std::collections::HashMap
 
-fn solve(maze: Vec<string>) -> Option<int> {
+fn solve(maze: Vec<string>) -> int? {
     let rows: int = maze.len() as int
     let cols: int = maze[0].len() as int
     let mut dist: HashMap<int, int> = HashMap::new()

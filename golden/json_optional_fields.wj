@@ -5,8 +5,8 @@ use std::json
 struct Profile {
     @json(rename = "userName")
     name: string,
-    nickname: Option<string>,
-    age: Option<int>,
+    nickname: string?,
+    age: int?,
 }
 
 fn describe(p: Profile) -> string {

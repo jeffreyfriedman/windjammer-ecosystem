@@ -5,9 +5,9 @@ use std::strings
 pub struct Claims {
     pub sub: string,
     pub tenant_slug: string,
-    pub tenant_id: Option<string>,
-    pub entity_id: Option<string>,
-    pub email: Option<string>,
+    pub tenant_id: string?,
+    pub entity_id: string?,
+    pub email: string?,
     pub exp: int,
 }
 
@@ -50,7 +50,7 @@ pub fn bearer_header(token: string) -> string {
 }
 
 /// Extract the token from an `Authorization: Bearer …` header, if present.
-pub fn extract_bearer(header: string) -> Option<string> {
+pub fn extract_bearer(header: string) -> string? {
     let trimmed = strings.trim(header)
     let prefix = "Authorization: Bearer "
     if !strings.starts_with(trimmed, prefix) {
@@ -133,7 +133,7 @@ pub fn has_email(claims: Claims) -> bool {
 }
 
 /// Email claim, if present.
-pub fn email_of(claims: Claims) -> Option<string> {
+pub fn email_of(claims: Claims) -> string? {
     claims.email
 }
 

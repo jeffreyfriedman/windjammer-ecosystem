@@ -294,14 +294,14 @@ fn cors_preflight(
     allowed: Vec<string>,
     methods: string,
     headers: string,
-) -> Option<wj_cors::CorsHeaders> {
+) -> wj_cors::CorsHeaders? {
     let origin = own(origin)
     let methods = own(methods)
     let headers = own(headers)
     preflight(origin, allowed, methods, headers)
 }
 
-fn cors_allow(origin: string, allowed: Vec<string>) -> Option<string> {
+fn cors_allow(origin: string, allowed: Vec<string>) -> string? {
     let origin = own(origin)
     allow_origin(origin, allowed)
 }
@@ -367,7 +367,7 @@ fn own(value: string) -> string {
     value
 }
 
-fn parse_method(label: string) -> Option<HttpMethod> {
+fn parse_method(label: string) -> HttpMethod? {
     if label == "GET" {
         return Some(HttpMethod::GET)
     }

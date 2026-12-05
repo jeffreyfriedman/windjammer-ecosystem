@@ -28,7 +28,7 @@ pub fn verify_ok(password: string, hash: string) -> bool {
 }
 
 /// Bcrypt cost factor from `$2?$NN$…`, or `None` when not bcrypt-shaped.
-pub fn bcrypt_cost(hash: string) -> Option<int> {
+pub fn bcrypt_cost(hash: string) -> int? {
     if !looks_like_bcrypt(hash) {
         return None
     }

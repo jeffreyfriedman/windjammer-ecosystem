@@ -82,7 +82,7 @@ pub fn push(doc: Json, value: Json) -> Json {
 // ---------------------------------------------------------------- reading
 
 /// Member `key` of an object.
-pub fn get(doc: Json, key: string) -> Option<Json> {
+pub fn get(doc: Json, key: string) -> Json? {
     match doc {
         Json::Obj(members) => {
             for m in members {
@@ -97,7 +97,7 @@ pub fn get(doc: Json, key: string) -> Option<Json> {
 }
 
 /// Element `index` of an array.
-pub fn at(doc: Json, index: int) -> Option<Json> {
+pub fn at(doc: Json, index: int) -> Json? {
     match doc {
         Json::Arr(items) => {
             if index >= 0 && index < items.len() {
@@ -139,14 +139,14 @@ pub fn members(doc: Json) -> Vec<Member> {
     }
 }
 
-pub fn as_str(doc: Json) -> Option<string> {
+pub fn as_str(doc: Json) -> string? {
     match doc {
         Json::Str(s) => Some(s),
         _ => None,
     }
 }
 
-pub fn as_i64(doc: Json) -> Option<i64> {
+pub fn as_i64(doc: Json) -> i64? {
     match doc {
         Json::Int(n) => Some(n),
         _ => None,
@@ -154,7 +154,7 @@ pub fn as_i64(doc: Json) -> Option<i64> {
 }
 
 /// Numbers read as floats, integers included.
-pub fn as_f64(doc: Json) -> Option<f64> {
+pub fn as_f64(doc: Json) -> f64? {
     match doc {
         Json::Float(x) => Some(x),
         Json::Int(n) => Some(n as f64),
@@ -162,7 +162,7 @@ pub fn as_f64(doc: Json) -> Option<f64> {
     }
 }
 
-pub fn as_bool(doc: Json) -> Option<bool> {
+pub fn as_bool(doc: Json) -> bool? {
     match doc {
         Json::Bool(b) => Some(b),
         _ => None,

@@ -110,7 +110,7 @@ pub fn value_count(map: HashMap<string, string>) -> int {
 }
 
 /// Look up `key` as `Option` (None when missing).
-pub fn get(map: HashMap<string, string>, key: string) -> Option<string> {
+pub fn get(map: HashMap<string, string>, key: string) -> string? {
     match map.get(key) {
         Some(value) => Some(value),
         None => None,

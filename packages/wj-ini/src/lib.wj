@@ -196,7 +196,7 @@ fn parse_value(rest: string) -> Result<string, string> {
     Ok(trim_text(out))
 }
 
-fn find_section(ini: Ini, name: string) -> Option<Section> {
+fn find_section(ini: Ini, name: string) -> Section? {
     for s in ini.sections {
         if s.name == name {
             return Some(s)
@@ -206,7 +206,7 @@ fn find_section(ini: Ini, name: string) -> Option<Section> {
 }
 
 /// The value of `key` in `section` (use `""` for keys before any header). When a key repeats, the last one wins.
-pub fn get(ini: Ini, section: string, key: string) -> Option<string> {
+pub fn get(ini: Ini, section: string, key: string) -> string? {
     match find_section(ini, section) {
         Some(s) => {
             let mut found = None
@@ -257,7 +257,7 @@ pub fn get_int(ini: Ini, section: string, key: string) -> Result<int, string> {
 }
 
 /// Parse an optionally signed decimal integer of at most 18 digits; anything else is `None`.
-pub fn parse_int_text(text: string) -> Option<int> {
+pub fn parse_int_text(text: string) -> int? {
     let cs = strings.chars(text)
     let mut i = 0
     let mut negative = false

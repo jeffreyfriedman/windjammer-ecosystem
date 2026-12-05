@@ -55,7 +55,7 @@ pub fn is_empty_hits(hits: Vec<string>) -> bool {
     hit_count(hits) == 0
 }
 
-pub fn first_hit(hits: Vec<string>) -> Option<string> {
+pub fn first_hit(hits: Vec<string>) -> string? {
     if hits.len() == 0 {
         return None
     }
@@ -70,7 +70,7 @@ pub fn require_last(hits: Vec<string>) -> Result<string, string> {
     }
 }
 
-pub fn last_hit(hits: Vec<string>) -> Option<string> {
+pub fn last_hit(hits: Vec<string>) -> string? {
     if hits.len() == 0 {
         return None
     }
@@ -85,7 +85,7 @@ pub fn require_first_hit(hits: Vec<string>) -> Result<string, string> {
 }
 
 /// The only path when the hit list has exactly one entry.
-pub fn only_hit(hits: Vec<string>) -> Option<string> {
+pub fn only_hit(hits: Vec<string>) -> string? {
     if hits.len() == 1 {
         Some(hits[0])
     } else {

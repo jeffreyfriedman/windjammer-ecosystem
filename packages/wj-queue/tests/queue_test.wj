@@ -8,21 +8,21 @@ fn small() -> Config {
     Config { lease_ms: 100, max_attempts: 3, base_backoff_ms: 10, max_backoff_ms: 50 }
 }
 
-fn payload_of(j: Option<crate::Job>) -> string {
+fn payload_of(j: crate::Job?) -> string {
     match j {
         Some(job) => job.payload,
         None => "-",
     }
 }
 
-fn attempts_of(j: Option<crate::Job>) -> int {
+fn attempts_of(j: crate::Job?) -> int {
     match j {
         Some(job) => job.attempts,
         None => -1,
     }
 }
 
-fn error_of(j: Option<crate::Job>) -> string {
+fn error_of(j: crate::Job?) -> string {
     match j {
         Some(job) => job.last_error,
         None => "-",

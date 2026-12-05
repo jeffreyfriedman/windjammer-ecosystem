@@ -35,7 +35,7 @@ pub fn parse(text: string) -> HashMap<string, string> {
 }
 
 /// Value for `key` (dotted section keys allowed), or None.
-pub fn get(text: string, key: string) -> Option<string> {
+pub fn get(text: string, key: string) -> string? {
     let map = parse(text)
     match map.get(key) {
         Some(v) => Some(v),
@@ -80,7 +80,7 @@ pub fn has_keys(text: string) -> bool {
 }
 
 /// First key from map iteration order (stable for single-key docs).
-pub fn first_key(text: string) -> Option<string> {
+pub fn first_key(text: string) -> string? {
     let ks = keys(text)
     if ks.len() == 0 {
         return None
@@ -97,7 +97,7 @@ pub fn require_first_key(text: string) -> Result<string, string> {
 }
 
 /// Last key from map iteration order.
-pub fn last_key(text: string) -> Option<string> {
+pub fn last_key(text: string) -> string? {
     let ks = keys(text)
     if ks.len() == 0 {
         return None

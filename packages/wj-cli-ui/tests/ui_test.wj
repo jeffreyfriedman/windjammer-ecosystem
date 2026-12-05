@@ -29,14 +29,14 @@ use crate::text::strip_ansi
 use crate::text::truncate
 use crate::text::wrap
 
-fn choice_of(r: Option<int>) -> int {
+fn choice_of(r: int?) -> int {
     match r {
         Some(i) => i,
         None => -9,
     }
 }
 
-fn confirm_of(r: Option<bool>) -> string {
+fn confirm_of(r: bool?) -> string {
     match r {
         Some(true) => "yes",
         Some(false) => "no",
@@ -156,7 +156,7 @@ fn test_progress_bar_matches_python_model() {
     assert_eq(progress_bar(37, 100, 20), "[#######-------------]  37%")
     assert_eq(progress_bar(99, 100, 20), "[###################-]  99%")
     assert_eq(styled_bar(never(), 5, 10, 10), "[#####-----] 50%")
-    assert_str_contains(styled_bar(always(), 5, 10, 10), "\u{1b}[32m#####\u{1b}[0m")
+    assert_contains(styled_bar(always(), 5, 10, 10), "\u{1b}[32m#####\u{1b}[0m")
 }
 
 @test

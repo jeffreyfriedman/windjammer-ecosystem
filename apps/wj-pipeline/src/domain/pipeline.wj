@@ -55,7 +55,7 @@ pub fn require_by_id(results: Vec<JobResult>, id: int) -> Result<JobResult, stri
     }
 }
 
-pub fn find_result_by_id(results: Vec<JobResult>, id: int) -> Option<JobResult> {
+pub fn find_result_by_id(results: Vec<JobResult>, id: int) -> JobResult? {
     for r in results {
         if r.id == id {
             return Some(r)
@@ -95,7 +95,7 @@ pub fn require_only_result(results: Vec<JobResult>) -> Result<JobResult, string>
 }
 
 /// The sole result when the list has exactly one entry.
-pub fn only_result(results: Vec<JobResult>) -> Option<JobResult> {
+pub fn only_result(results: Vec<JobResult>) -> JobResult? {
     let mut kept = JobResult { id: 0, value: 0 }
     let mut n = 0
     for r in results {

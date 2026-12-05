@@ -47,7 +47,7 @@ pub struct Task {
     pub description: string,
     pub status: string,
     pub priority: string,
-    pub assigned_to: Option<int>,
+    pub assigned_to: int?,
     pub created_by: int,
 }
 

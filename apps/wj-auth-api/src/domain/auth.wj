@@ -155,7 +155,7 @@ impl AuthApp {
         let authorization = own(authorization)
         let cookie = own(cookie)
         let client_key = own(client_key)
-        let body = own(body)
+        let mut body = own(body)
         let allowed = self.config.allowed_origins
         let level = self.config.log_level
         match method {
@@ -180,7 +180,7 @@ impl AuthApp {
         out
     }
 
-    fn check_rate(self, client_key: string, now_ms: int) -> Option<HttpReply> {
+    fn check_rate(self, client_key: string, now_ms: int) -> HttpReply? {
         if self.config.rate_limit < 1 {
             return None
         }
@@ -445,7 +445,7 @@ impl AuthApp {
         false
     }
 
-    fn username_for_id(self, id: string) -> Option<string> {
+    fn username_for_id(self, id: string) -> string? {
         let mut i = 0
         while i < self.users.len() {
             if self.users[i].id == id {
@@ -456,7 +456,7 @@ impl AuthApp {
         None
     }
 
-    fn verify_user(self, username: string, password: string) -> Option<string> {
+    fn verify_user(self, username: string, password: string) -> string? {
         let mut i = 0
         while i < self.users.len() {
             let record = self.users[i]
@@ -528,14 +528,14 @@ fn cors_preflight(
     allowed: Vec<string>,
     methods: string,
     headers: string,
-) -> Option<wj_cors::CorsHeaders> {
+) -> wj_cors::CorsHeaders? {
     let origin = own(origin)
     let methods = own(methods)
     let headers = own(headers)
     preflight(origin, allowed, methods, headers)
 }
 
-fn cors_allow(origin: string, allowed: Vec<string>) -> Option<string> {
+fn cors_allow(origin: string, allowed: Vec<string>) -> string? {
     let origin = own(origin)
     allow_origin(origin, allowed)
 }
@@ -904,13 +904,13 @@ fn own(value: string) -> string {
     value
 }
 
-fn route_match(pattern: string, path: string) -> Option<HashMap<string, string>> {
+fn route_match(pattern: string, path: string) -> HashMap<string, string>? {
     let pattern = own(pattern)
     let path = own(path)
     match_route(pattern, path)
 }
 
-fn parse_method(label: string) -> Option<HttpMethod> {
+fn parse_method(label: string) -> HttpMethod? {
     if label == "GET" {
         return Some(HttpMethod::GET)
     }

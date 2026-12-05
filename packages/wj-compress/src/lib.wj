@@ -20,7 +20,7 @@ pub fn accepts_gzip(accept_encoding: string) -> bool {
 }
 
 /// Prefer gzip when listed; otherwise `None` (caller may send identity).
-pub fn negotiate(accept_encoding: string) -> Option<string> {
+pub fn negotiate(accept_encoding: string) -> string? {
     if accepts_gzip(accept_encoding) {
         return Some("gzip")
     }

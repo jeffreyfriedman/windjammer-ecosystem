@@ -1,7 +1,7 @@
 use std::log::*
 
 /// Parse `trace` / `debug` / `info` / `warn` / `error` (case-insensitive aliases included).
-pub fn parse_level(text: string) -> Option<LogLevel> {
+pub fn parse_level(text: string) -> LogLevel? {
     match text {
         "trace" | "TRACE" | "Trace" => Some(LogLevel::Trace),
         "debug" | "DEBUG" | "Debug" => Some(LogLevel::Debug),

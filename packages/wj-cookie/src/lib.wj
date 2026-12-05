@@ -37,7 +37,7 @@ pub fn parse_cookie_header(header: string) -> Result<HashMap<string, string>, st
 }
 
 /// Look up a cookie value by name from a parsed Cookie header map.
-pub fn get_cookie(map: HashMap<string, string>, name: string) -> Option<string> {
+pub fn get_cookie(map: HashMap<string, string>, name: string) -> string? {
     match map.get(name) {
         Some(value) => Some(value),
         None => None,
@@ -271,7 +271,7 @@ fn split_pair(text: string) -> Result<(string, string), string> {
     }
 }
 
-fn find_char(text: string, needle: string) -> Option<int> {
+fn find_char(text: string, needle: string) -> int? {
     let mut i = 0
     while i < strings.len(text) {
         let ch = strings.substring(text, i, i + 1)

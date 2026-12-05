@@ -162,7 +162,7 @@ pub fn is_plain(template: string) -> bool {
 }
 
 /// Last `{{key}}` name in `template`, or `None` when plain.
-pub fn last_placeholder(template: string) -> Option<string> {
+pub fn last_placeholder(template: string) -> string? {
     let names = placeholder_names(template)
     if names.len() == 0 {
         return None
@@ -179,7 +179,7 @@ pub fn require_plain(template: string) -> Result<string, string> {
 }
 
 /// First `{{key}}` name in `template`, or `None` when plain.
-pub fn first_placeholder(template: string) -> Option<string> {
+pub fn first_placeholder(template: string) -> string? {
     let names = placeholder_names(template)
     if names.len() == 0 {
         return None
@@ -225,7 +225,7 @@ fn merge_maps(base: HashMap<string, string>, overrides: HashMap<string, string>)
     out
 }
 
-fn lookup_var(vars: HashMap<string, string>, key: string) -> Option<string> {
+fn lookup_var(vars: HashMap<string, string>, key: string) -> string? {
     for (k, v) in vars {
         if k == key {
             return Some(v)

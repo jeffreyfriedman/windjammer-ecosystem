@@ -223,7 +223,7 @@ impl ProxyApp {
         }
     }
 
-    fn check_rate(self, client_key: string, now_ms: int) -> Option<HttpReply> {
+    fn check_rate(self, client_key: string, now_ms: int) -> HttpReply? {
         if self.config.rate_limit < 1 {
             return None
         }

@@ -52,7 +52,7 @@ pub fn require_first_pending(pending_versions: Vec<int>) -> Result<int, string> 
 }
 
 /// First pending version, or None when caught up.
-pub fn first_pending(pending_versions: Vec<int>) -> Option<int> {
+pub fn first_pending(pending_versions: Vec<int>) -> int? {
     if pending_versions.len() == 0 {
         return None
     }
@@ -68,7 +68,7 @@ pub fn require_last_applied(applied_versions: Vec<int>) -> Result<int, string> {
 }
 
 /// Last applied version, or None when none applied.
-pub fn last_applied(applied_versions: Vec<int>) -> Option<int> {
+pub fn last_applied(applied_versions: Vec<int>) -> int? {
     let n = applied_versions.len()
     if n == 0 {
         return None
@@ -90,7 +90,7 @@ pub fn require_only_pending(pending_versions: Vec<int>) -> Result<int, string> {
 }
 
 /// The only pending version when the list has exactly one entry.
-pub fn only_pending(pending_versions: Vec<int>) -> Option<int> {
+pub fn only_pending(pending_versions: Vec<int>) -> int? {
     if pending_versions.len() == 1 {
         Some(pending_versions[0])
     } else {

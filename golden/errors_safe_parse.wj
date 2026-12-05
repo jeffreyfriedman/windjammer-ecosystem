@@ -18,7 +18,7 @@ fn sum_or_skip(items: Vec<string>) -> int {
     total
 }
 
-fn parse_bool(text: string) -> Option<bool> {
+fn parse_bool(text: string) -> bool? {
     match text {
         "yes" | "true" | "1" => Some(true),
         "no" | "false" | "0" => Some(false),

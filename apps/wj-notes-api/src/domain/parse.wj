@@ -1,6 +1,6 @@
 use std::strings
 
-pub fn parse_positive_int(text: string) -> Option<int> {
+pub fn parse_positive_int(text: string) -> int? {
     if text.len() == 0 {
         return None
     }
@@ -19,7 +19,7 @@ pub fn parse_positive_int(text: string) -> Option<int> {
     Some(total)
 }
 
-fn char_to_digit(ch: char) -> Option<int> {
+fn char_to_digit(ch: char) -> int? {
     if ch == '0' { return Some(0) }
     if ch == '1' { return Some(1) }
     if ch == '2' { return Some(2) }

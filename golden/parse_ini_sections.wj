@@ -33,7 +33,7 @@ fn parse(text: string) -> Result<Vec<Entry>, string> {
     Ok(entries)
 }
 
-fn get(entries: Vec<Entry>, section: string, key: string) -> Option<string> {
+fn get(entries: Vec<Entry>, section: string, key: string) -> string? {
     for e in entries {
         if e.section == section && e.key == key {
             return Some(e.value)

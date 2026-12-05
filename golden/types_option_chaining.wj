@@ -2,16 +2,16 @@
 // idiom: match, if let, `??` default, map and and_then chain Option values without unwrap
 struct User {
     name: string,
-    email: Option<string>,
-    age: Option<int>,
+    email: string?,
+    age: int?,
 }
 
-fn domain(email: string) -> Option<string> {
+fn domain(email: string) -> string? {
     let parts: Vec<string> = email.split("@").collect()
     if parts.len() == 2 { Some(parts[1]) } else { None }
 }
 
-fn email_domain(u: User) -> Option<string> {
+fn email_domain(u: User) -> string? {
     u.email.and_then(|e| domain(e))
 }
 

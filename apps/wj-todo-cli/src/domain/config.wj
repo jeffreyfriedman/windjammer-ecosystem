@@ -39,7 +39,7 @@ pub fn resolve_file_path(cwd: string, file_name: string) -> string {
     join_path(cwd, file_name)
 }
 
-fn parse_positive_int(text: string) -> Option<int> {
+fn parse_positive_int(text: string) -> int? {
     let trimmed = strings.trim(text)
     if strings.len(trimmed) == 0 {
         return None

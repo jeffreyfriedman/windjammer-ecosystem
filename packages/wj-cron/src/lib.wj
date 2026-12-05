@@ -276,7 +276,7 @@ pub struct CronDateTime {
     pub day_of_week: int,
 }
 
-pub fn next_run(expr: CronExpr, start: CronDateTime, max_minutes_ahead: int) -> Option<CronDateTime> {
+pub fn next_run(expr: CronExpr, start: CronDateTime, max_minutes_ahead: int) -> CronDateTime? {
     let mut current = start
     let mut left = max_minutes_ahead
     while left > 0 {

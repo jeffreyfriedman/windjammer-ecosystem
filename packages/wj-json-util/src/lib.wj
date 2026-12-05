@@ -44,7 +44,7 @@ pub fn path_exists(text: string, path: string) -> bool {
 }
 
 /// Compact JSON for the value at a dotted path (`user.name`, `nums.0`).
-pub fn path_get(text: string, path: string) -> Option<string> {
+pub fn path_get(text: string, path: string) -> string? {
     match json.parse(text) {
         Ok(root) => {
             match walk_path(root, path) {
@@ -62,7 +62,7 @@ pub fn path_get(text: string, path: string) -> Option<string> {
 }
 
 /// String leaf at a dotted path (None when missing or not a string).
-pub fn path_get_str(text: string, path: string) -> Option<string> {
+pub fn path_get_str(text: string, path: string) -> string? {
     match json.parse(text) {
         Ok(root) => {
             match walk_path(root, path) {
@@ -302,11 +302,11 @@ fn merge_values(base: Value, overlay: Value) -> Result<Value, string> {
     Ok(out)
 }
 
-fn take_field(value: Value, key: string) -> Option<Value> {
+fn take_field(value: Value, key: string) -> Value? {
     json.get(value, key)
 }
 
-fn walk_path(root: Value, path: string) -> Option<Value> {
+fn walk_path(root: Value, path: string) -> Value? {
     if path.len() == 0 {
         return Some(root)
     }
@@ -326,7 +326,7 @@ fn walk_path(root: Value, path: string) -> Option<Value> {
     Some(current)
 }
 
-fn child_at(value: Value, segment: string) -> Option<Value> {
+fn child_at(value: Value, segment: string) -> Value? {
     match parse_nonneg_int(segment) {
         Some(index) => {
             let idx: usize = index as usize // wj-gap: int-index-cast
@@ -338,7 +338,7 @@ fn child_at(value: Value, segment: string) -> Option<Value> {
 
 /// Non-negative decimal integer (`0`, `12`). Rejects empty, non-digits, and
 /// leading zeros (`01`) except for plain `0`.
-pub fn parse_nonneg_int(text: string) -> Option<int> {
+pub fn parse_nonneg_int(text: string) -> int? {
     if text.len() == 0 {
         return None
     }
@@ -357,7 +357,7 @@ pub fn parse_nonneg_int(text: string) -> Option<int> {
     Some(total)
 }
 
-fn char_to_digit(ch: char) -> Option<int> {
+fn char_to_digit(ch: char) -> int? {
     if ch == '0' { return Some(0) }
     if ch == '1' { return Some(1) }
     if ch == '2' { return Some(2) }

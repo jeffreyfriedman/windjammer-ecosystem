@@ -12,7 +12,7 @@ pub fn to_json(text: string) -> Result<string, string> {
 }
 
 /// String scalar (or stringified JSON leaf) at a dotted path.
-pub fn get_str(text: string, path: string) -> Option<string> {
+pub fn get_str(text: string, path: string) -> string? {
     match load_root(text) {
         Some(root) => {
             match walk_path(root, path) {
@@ -35,7 +35,7 @@ pub fn get_str(text: string, path: string) -> Option<string> {
 }
 
 /// Integer scalar at a dotted path.
-pub fn get_int(text: string, path: string) -> Option<int> {
+pub fn get_int(text: string, path: string) -> int? {
     match load_root(text) {
         Some(root) => {
             match walk_path(root, path) {
@@ -53,7 +53,7 @@ pub fn get_int(text: string, path: string) -> Option<int> {
 }
 
 /// Boolean scalar at a dotted path.
-pub fn get_bool(text: string, path: string) -> Option<bool> {
+pub fn get_bool(text: string, path: string) -> bool? {
     match load_root(text) {
         Some(root) => {
             match walk_path(root, path) {
@@ -184,7 +184,7 @@ pub fn require_false(text: string, path: string) -> Result<bool, string> {
     }
 }
 
-fn load_root(text: string) -> Option<Value> {
+fn load_root(text: string) -> Value? {
     match to_json(text) {
         Ok(j) => {
             match json.parse(j) {
@@ -196,7 +196,7 @@ fn load_root(text: string) -> Option<Value> {
     }
 }
 
-fn walk_path(root: Value, path: string) -> Option<Value> {
+fn walk_path(root: Value, path: string) -> Value? {
     if strings.len(path) == 0 {
         return Some(root)
     }

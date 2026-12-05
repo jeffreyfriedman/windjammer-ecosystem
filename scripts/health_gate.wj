@@ -144,7 +144,7 @@ fn parse_ledger(text: string) -> Vec<Entry> {
 
 // ---------- decisions (pure) ----------
 
-fn find_row(rows: Vec<Row>, dir: string, mode: string) -> Option<Row> {
+fn find_row(rows: Vec<Row>, dir: string, mode: string) -> Row? {
     for r in rows {
         if r.dir == dir && r.mode == mode {
             return Some(r)

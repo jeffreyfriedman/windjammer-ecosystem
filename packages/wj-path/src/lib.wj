@@ -259,7 +259,7 @@ fn strip_trailing_slashes(path: string) -> string {
     out
 }
 
-fn rfind_slash(path: string) -> Option<int> {
+fn rfind_slash(path: string) -> int? {
     let mut i = strings.len(path)
     while i > 0 {
         i = i - 1
@@ -271,7 +271,7 @@ fn rfind_slash(path: string) -> Option<int> {
     None
 }
 
-fn rfind_dot(path: string) -> Option<int> {
+fn rfind_dot(path: string) -> int? {
     let mut i = strings.len(path)
     while i > 0 {
         i = i - 1

@@ -1,6 +1,6 @@
 use std::strings
 
-pub fn parse_nonneg_int(text: string) -> Option<int> {
+pub fn parse_nonneg_int(text: string) -> int? {
     if strings.len(text) == 0 {
         return None
     }

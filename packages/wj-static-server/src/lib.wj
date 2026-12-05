@@ -131,8 +131,8 @@ fn clean(url_path: string) -> string {
 }
 
 // The mount a cleaned path falls under (longest prefix wins) and the path relative to it, or None.
-fn pick_mount(roots: Roots, rel: string) -> Option<Mount> {
-    let mut best: Option<Mount> = None
+fn pick_mount(roots: Roots, rel: string) -> Mount? {
+    let mut best: Mount? = None
     let mut best_len = 0
     for m in roots.mounts {
         let hit = m.prefix == "/" || rel == m.prefix || rel.starts_with("${m.prefix}/")
@@ -149,7 +149,7 @@ fn pick_mount(roots: Roots, rel: string) -> Option<Mount> {
 // components: on Windows a backslash does, elsewhere it is an ordinary filename character and `/srv/site\x` is a
 // sibling of `/srv/site`, not a file inside it. A root (`/`, `C:\`) is kept whole.
 // WORKAROUND(eco-pr23-fs-parent): fs::parent(full)
-fn parent_of(full: string) -> Option<string> {
+fn parent_of(full: string) -> string? {
     let name = path::file_name(full)?
     let head = full.substring(0, full.len() - name.len())
     // `head` ends with the one separator before the name; drop it unless what is left is a root.
@@ -163,7 +163,7 @@ fn parent_of(full: string) -> Option<string> {
 // The names between `folder` and `real` (innermost first, `real`'s own name leading) when `real` is `folder` or lies
 // below it; None when it lies outside. Walks the parent chain with the platform path logic and compares whole
 // canonical paths, so no separator or path layout is assumed. Both arguments are canonical.
-fn names_below(real: string, folder: string) -> Option<Vec<string>> {
+fn names_below(real: string, folder: string) -> Vec<string>? {
     let mut names: Vec<string> = Vec::new()
     let mut cur = real
     loop {
@@ -189,7 +189,7 @@ fn names_below(real: string, folder: string) -> Option<Vec<string>> {
 /// symlinks evaluated, and re-checks that it is still inside the mount folder. A directory has no listing; a URL
 /// ending in `/` maps to that folder's `index.html`. Names starting with `.` are refused unless `with_dotfiles` allows
 /// them, both in the URL and in the resolved path below the mount (a symlink to a dotfile is refused too).
-pub fn resolve(server: StaticServer, url_path: string) -> Option<string> {
+pub fn resolve(server: StaticServer, url_path: string) -> string? {
     if url_path.contains("\\") || url_path.contains("\u{0}") || !url_path.starts_with("/") {
         return None
     }
@@ -299,7 +299,7 @@ pub fn looks_like_text(bytes: Vec<u8>) -> bool {
     true
 }
 
-fn text_response(status: int, body: string, allow: Option<string>) -> ServerResponse {
+fn text_response(status: int, body: string, allow: string?) -> ServerResponse {
     let mut r = ServerResponse::new(status, body)
     r.headers.insert("Content-Type", "text/plain; charset=utf-8")
     r.headers.insert("X-Content-Type-Options", "nosniff")

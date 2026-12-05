@@ -142,7 +142,7 @@ fn equals_prefix(name: string) -> string {
     "--${name}="
 }
 
-fn flag_value(rest: Vec<string>, name: string) -> Option<string> {
+fn flag_value(rest: Vec<string>, name: string) -> string? {
     let mut i = 0
     while i < rest.len() {
         let token = rest[i]
@@ -174,7 +174,7 @@ fn flag_value(rest: Vec<string>, name: string) -> Option<string> {
     None
 }
 
-fn last_positional(rest: Vec<string>) -> Option<string> {
+fn last_positional(rest: Vec<string>) -> string? {
     let pos = positionals(rest)
     if pos.len() == 0 {
         return None

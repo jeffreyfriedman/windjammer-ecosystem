@@ -75,7 +75,7 @@ pub fn v7_from_timestamp(unix_millis: i64, random_hex: string) -> Result<string,
 }
 
 /// Version nibble (`1`, `4`, `5`, `7`, …) when `text` is a supported UUID.
-pub fn version(text: string) -> Option<int> {
+pub fn version(text: string) -> int? {
     let id = normalize(text)
     let ver = strings.substring(id, 14, 15)
     if ver != "1" && ver != "4" && ver != "5" && ver != "7" {

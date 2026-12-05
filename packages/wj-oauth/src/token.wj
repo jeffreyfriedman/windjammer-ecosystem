@@ -6,17 +6,17 @@ use std::strings
 pub struct TokenResponse {
     pub access_token: string,
     pub token_type: string,
-    pub expires_in: Option<int>,
-    pub refresh_token: Option<string>,
-    pub id_token: Option<string>,
-    pub scope: Option<string>,
+    pub expires_in: int?,
+    pub refresh_token: string?,
+    pub id_token: string?,
+    pub scope: string?,
 }
 
 @json(allow_unknown)
 pub struct ErrorResponse {
     pub error: string,
-    pub error_description: Option<string>,
-    pub error_uri: Option<string>,
+    pub error_description: string?,
+    pub error_uri: string?,
 }
 
 /// The OpenID Connect discovery document members a client needs.
@@ -25,9 +25,9 @@ pub struct Discovery {
     pub issuer: string,
     pub authorization_endpoint: string,
     pub token_endpoint: string,
-    pub jwks_uri: Option<string>,
-    pub userinfo_endpoint: Option<string>,
-    pub end_session_endpoint: Option<string>,
+    pub jwks_uri: string?,
+    pub userinfo_endpoint: string?,
+    pub end_session_endpoint: string?,
 }
 
 /// Parse a token endpoint reply: tokens, or the server's error as `Err("invalid_grant: description")`.

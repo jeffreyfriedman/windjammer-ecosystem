@@ -1,8 +1,9 @@
+use std::env
 use crate::db_status::status_url
 use std::fs
 
 fn test_status_fresh_db_all_pending() {
-    let root = "/tmp/wj-migrate-status-fresh"
+    let root = "${env::temp_dir()}/wj-migrate-status-fresh"
     match setup_two_migration_dir(root) {
         Ok(_) => {},
         Err(e) => {

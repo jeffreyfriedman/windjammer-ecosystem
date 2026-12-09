@@ -1,8 +1,9 @@
+use std::env
 use crate::adapters::run_list
 use std::fs
 
 fn test_run_list_reads_migration_dir() {
-    let root = "/tmp/wj-migrate-cli-list"
+    let root = "${env::temp_dir()}/wj-migrate-cli-list"
     match setup_migration_dir(root) {
         Ok(_) => {},
         Err(e) => {
@@ -20,7 +21,7 @@ fn test_run_list_reads_migration_dir() {
         },
         Err(e) => assert(false, e),
     }
-    teardown_dir("/tmp/wj-migrate-cli-list")
+    teardown_dir("${env::temp_dir()}/wj-migrate-cli-list")
 }
 
 fn setup_migration_dir(root: string) -> Result<(), string> {

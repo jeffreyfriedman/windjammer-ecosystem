@@ -1,3 +1,4 @@
+use std::env
 use crate::get
 use crate::get_or
 use crate::has
@@ -47,14 +48,14 @@ fn test_parse_ignores_lines_without_equals() {
 }
 
 fn test_load_missing_file_is_err() {
-    match load("/tmp/wj-dotenv-does-not-exist-xyz.env") {
+    match load("${env::temp_dir()}/wj-dotenv-does-not-exist-xyz.env") {
         Ok(_) => assert(false, "missing file must be Err"),
         Err(_) => {},
     }
 }
 
 fn test_load_reads_file() {
-    let path = "/tmp/wj-dotenv-test-load.env"
+    let path = "${env::temp_dir()}/wj-dotenv-test-load.env"
     match fs.write(path, "APP=ecosystem\n") {
         Ok(_) => {},
         Err(_) => assert(false, "write fixture failed"),

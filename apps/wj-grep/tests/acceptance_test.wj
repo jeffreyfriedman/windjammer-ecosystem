@@ -1,3 +1,4 @@
+use std::env
 // End-to-end cases against a real directory tree under the system temp dir.
 use std::fs
 use std::time
@@ -29,7 +30,7 @@ fn read(path: string) -> string {
 
 // Layout: src/a.txt, src/deep/b.txt, target/c.txt (gitignored dir), notes.log (gitignored glob), .git/config (hidden).
 fn fixture(name: string) -> string {
-    let root = "/tmp/wj-grep-acceptance-${time.utc_now().timestamp_millis()}-${name}"
+    let root = "${env::temp_dir()}/wj-grep-acceptance-${time.utc_now().timestamp_millis()}-${name}"
     done(fs.create_dir_all("${root}/src/deep"))
     done(fs.create_dir_all("${root}/target"))
     done(fs.create_dir_all("${root}/.git"))

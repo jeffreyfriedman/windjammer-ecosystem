@@ -1,3 +1,4 @@
+use std::env
 // Expected diffs come from Python's difflib.unified_diff (n=3, lineterm=""), on inputs where the longest common
 // subsequence is unambiguous so both algorithms must agree.
 use crate::diff::lines_of
@@ -91,7 +92,7 @@ fn test_normalize_and_redact() {
 }
 
 fn scratch(name: string) -> string {
-    let dir = "/tmp/wj-snapshot-tests/${name}"
+    let dir = "${env::temp_dir()}/wj-snapshot-tests/${name}"
     let _ = fs.remove_dir_all(dir)
     let _ = fs.create_dir_all(dir)
     dir

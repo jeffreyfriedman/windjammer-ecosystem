@@ -288,6 +288,7 @@ pub fn require_positional_count(args: Vec<string>, n: int) -> Result<int, string
     }
     Err("expected at least ${n} positional arguments, got ${count}")
 }
+
 /// Strict decimal integer: optional sign, 1 to 18 ASCII digits, surrounding whitespace ignored. Anything else is Err.
 pub fn parse_int(text: string) -> Result<int, string> {
     let t = strings.trim(text)
@@ -301,15 +302,20 @@ pub fn parse_int(text: string) -> Result<int, string> {
     if i >= cs.len() {
         return Err("not an integer: '${text}'")
     }
+    let mut j = i
+    while j < cs.len() {
+        let d = strings.substring_chars(t, j, j + 1)
+        if strings.len(d) != 1 || !strings.contains("0123456789", d) {
+            return Err("not an integer: '${text}'")
+        }
+        j = j + 1
+    }
     if cs.len() - i > 18 {
         return Err("integer out of range: '${text}'")
     }
     let mut n = 0
     while i < cs.len() {
         let d = strings.substring_chars(t, i, i + 1)
-        if strings.len(d) != 1 || !strings.contains("0123456789", d) {
-            return Err("not an integer: '${text}'")
-        }
         n = n * 10 + (strings.parse_i32(d) as int)
         i = i + 1
     }

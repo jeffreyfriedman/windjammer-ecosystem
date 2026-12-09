@@ -1,8 +1,9 @@
+use std::env
 use crate::adapters::run_apply
 use std::fs
 
 fn test_run_apply_in_memory() {
-    let root = "/tmp/wj-migrate-cli-apply"
+    let root = "${env::temp_dir()}/wj-migrate-cli-apply"
     match setup_two_migration_dir(root) {
         Ok(_) => {},
         Err(e) => {
@@ -17,7 +18,7 @@ fn test_run_apply_in_memory() {
         },
         Err(e) => assert(false, e),
     }
-    teardown_dir("/tmp/wj-migrate-cli-apply")
+    teardown_dir("${env::temp_dir()}/wj-migrate-cli-apply")
 }
 
 fn setup_two_migration_dir(root: string) -> Result<(), string> {

@@ -1,3 +1,4 @@
+use std::env
 // SQLite itself is the oracle: std::db writes a database (page size 512, 400 rows, so the table b-tree has interior pages),
 // the connection closes, and the reader must return every cell the way SQLite's own query does.
 use crate::database::open
@@ -49,7 +50,7 @@ fn cell(v: Value) -> string {
 
 @test
 fn test_reader_agrees_with_sqlite_on_400_rows() {
-    let path = "/tmp/wj-sqlite-differential.db"
+    let path = "${env::temp_dir()}/wj-sqlite-differential.db"
     match build(path) {
         Ok(_) => {},
         Err(e) => return assert(false, "building the database: ${e}"),
@@ -90,7 +91,7 @@ fn test_reader_agrees_with_sqlite_on_400_rows() {
 
 @test
 fn test_verify_file_agrees_with_sqlite_row_counts() {
-    let path = "/tmp/wj-sqlite-verify.db"
+    let path = "${env::temp_dir()}/wj-sqlite-verify.db"
     match build(path) {
         Ok(_) => {},
         Err(e) => return assert(false, "building the database: ${e}"),
@@ -116,5 +117,5 @@ fn test_bad_files_are_rejected() {
         i = i + 1
     }
     assert(open(junk).is_err(), "not SQLite")
-    assert(read_file("/tmp/definitely-missing.db").is_err(), "missing file")
+    assert(read_file("${env::temp_dir()}/definitely-missing.db").is_err(), "missing file")
 }

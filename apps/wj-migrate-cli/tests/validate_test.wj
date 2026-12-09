@@ -1,8 +1,9 @@
+use std::env
 use crate::adapters::run_validate
 use std::fs
 
 fn test_run_validate_ok() {
-    let root = "/tmp/wj-migrate-cli-validate"
+    let root = "${env::temp_dir()}/wj-migrate-cli-validate"
     match setup_migration_dir(root) {
         Ok(_) => {},
         Err(e) => {
@@ -14,11 +15,11 @@ fn test_run_validate_ok() {
         Ok(count) => assert_eq(count, 2),
         Err(e) => assert(false, e),
     }
-    teardown_dir("/tmp/wj-migrate-cli-validate")
+    teardown_dir("${env::temp_dir()}/wj-migrate-cli-validate")
 }
 
 fn test_run_validate_rejects_duplicate_version() {
-    let root = "/tmp/wj-migrate-cli-validate-dup"
+    let root = "${env::temp_dir()}/wj-migrate-cli-validate-dup"
     match setup_duplicate_dir(root) {
         Ok(_) => {},
         Err(e) => {
@@ -30,7 +31,7 @@ fn test_run_validate_rejects_duplicate_version() {
         Ok(_) => assert(false, "duplicate versions must fail"),
         Err(msg) => assert_contains(msg, "duplicate"),
     }
-    teardown_dir("/tmp/wj-migrate-cli-validate-dup")
+    teardown_dir("${env::temp_dir()}/wj-migrate-cli-validate-dup")
 }
 
 fn setup_migration_dir(root: string) -> Result<(), string> {

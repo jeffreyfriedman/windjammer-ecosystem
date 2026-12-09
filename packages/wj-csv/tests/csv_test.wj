@@ -1,3 +1,5 @@
+use crate::parse_tsv
+use crate::write_tsv
 use crate::cell_or
 use crate::column_count
 use crate::column_index
@@ -308,4 +310,96 @@ fn test_require_empty() {
         },
         Err(_) => assert(false, "parse rows"),
     }
+}
+
+@test
+fn test_parse_tsv_splits_on_tabs() {
+    let rows = parse_tsv("a\tb\tc\n1\t2\t3\n")
+    assert_eq(rows.len(), 2)
+    assert_eq(rows[0].len(), 3)
+    assert_eq(rows[1][2], "3")
+}
+
+@test
+fn test_parse_tsv_skips_comments_and_blank_lines() {
+    let rows = parse_tsv("# header\n\n  \nx\ty\n#more\nz\tw")
+    assert_eq(rows.len(), 2)
+    assert_eq(rows[0][0], "x")
+    assert_eq(rows[1][1], "w")
+}
+
+@test
+fn test_parse_tsv_keeps_empty_cells_and_trailing_tab() {
+    let rows = parse_tsv("a\t\tc\nd\t")
+    assert_eq(rows[0].len(), 3)
+    assert_eq(rows[0][1], "")
+    assert_eq(rows[1].len(), 2)
+    assert_eq(rows[1][1], "")
+}
+
+@test
+fn test_parse_tsv_empty_text_is_no_rows() {
+    assert_eq(parse_tsv("").len(), 0)
+    assert_eq(parse_tsv("\n\n").len(), 0)
+}
+
+@test
+fn test_parse_tsv_accepts_crlf_and_unicode() {
+    let rows = parse_tsv("naïve\t☃\r\nb\tc\r\n")
+    assert_eq(rows.len(), 2)
+    assert_eq(rows[0][0], "naïve")
+    assert_eq(rows[0][1], "☃")
+    assert_eq(rows[1][1], "c")
+}
+
+@test
+fn test_parse_tsv_does_not_unquote() {
+    let rows = parse_tsv("\"a\tb\"\tc")
+    assert_eq(rows[0].len(), 3)
+}
+
+@test
+fn test_parse_tsv_large_input() {
+    let mut text = ""
+    let mut i = 0
+    while i < 3000 {
+        text = "${text}${i}\tv${i}\n"
+        i = i + 1
+    }
+    let rows = parse_tsv(text)
+    assert_eq(rows.len(), 3000)
+    assert_eq(rows[2999][1], "v2999")
+}
+
+@test
+fn test_write_tsv_round_trips() {
+    let text = "a\tb\n1\t\n"
+    let out = write_tsv(parse_tsv(text)).unwrap()
+    assert_eq(out, text)
+}
+
+@test
+fn test_write_tsv_empty_is_empty_text() {
+    let none: Vec<Vec<string>> = Vec::new()
+    assert_eq(write_tsv(none).unwrap(), "")
+}
+
+@test
+fn test_write_tsv_rejects_tab_and_newline_cells() {
+    let mut r1 = Vec::new()
+    r1.push(["ok", "has\ttab"])
+    match write_tsv(r1) {
+        Ok(_) => assert(false, "tab cell must Err"),
+        Err(e) => assert(strings.contains(e, "row 0 column 1"), e),
+    }
+    let mut r2 = Vec::new()
+    r2.push(["a"])
+    r2.push(["line\nbreak"])
+    match write_tsv(r2) {
+        Ok(_) => assert(false, "newline cell must Err"),
+        Err(e) => assert(strings.contains(e, "row 1 column 0"), e),
+    }
+    let mut r3 = Vec::new()
+    r3.push(["cr\rhere"])
+    assert(write_tsv(r3).is_err(), "carriage return must Err")
 }

@@ -23,7 +23,7 @@
 | wj-cookie | Cookie / Set-Cookie parse and format | std |
 | wj-cors | CORS decisions and headers | std |
 | wj-cron | Cron expression parse and match | std |
-| wj-csv | CSV parse and write | std |
+| wj-csv | CSV and TSV parse and write | std |
 | wj-decimal | Fixed-point decimals, rounding modes, allocation | std |
 | wj-dotenv | `.env` parsing | std |
 | wj-duration | Duration parse and format | std |

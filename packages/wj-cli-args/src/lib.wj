@@ -288,3 +288,65 @@ pub fn require_positional_count(args: Vec<string>, n: int) -> Result<int, string
     }
     Err("expected at least ${n} positional arguments, got ${count}")
 }
+/// Strict decimal integer: optional sign, 1 to 18 ASCII digits, surrounding whitespace ignored. Anything else is Err.
+pub fn parse_int(text: string) -> Result<int, string> {
+    let t = strings.trim(text)
+    let cs = strings.chars(t)
+    let mut i = 0
+    let mut negative = false
+    if cs.len() > 0 && (cs[0] == '-' || cs[0] == '+') {
+        negative = cs[0] == '-'
+        i = 1
+    }
+    if i >= cs.len() {
+        return Err("not an integer: '${text}'")
+    }
+    if cs.len() - i > 18 {
+        return Err("integer out of range: '${text}'")
+    }
+    let mut n = 0
+    while i < cs.len() {
+        let d = strings.substring_chars(t, i, i + 1)
+        if strings.len(d) != 1 || !strings.contains("0123456789", d) {
+            return Err("not an integer: '${text}'")
+        }
+        n = n * 10 + (strings.parse_i32(d) as int)
+        i = i + 1
+    }
+    if negative {
+        return Ok(0 - n)
+    }
+    Ok(n)
+}
+
+/// Integer from `--name` / `--name=value`; `default` when the flag is absent, Err when present but not an integer.
+pub fn long_flag_int_or(args: Vec<string>, name: string, default: int) -> Result<int, string> {
+    match long_flag_value(args, name) {
+        Some(value) => match parse_int(value) {
+            Ok(n) => Ok(n),
+            Err(e) => Err("--${name}: ${e}"),
+        },
+        None => Ok(default),
+    }
+}
+
+/// Every value of a repeated `--name=value` / `--name value` flag, in order (empty when absent).
+pub fn long_flag_values(args: Vec<string>, name: string) -> Vec<string> {
+    let rest = tail(args)
+    let mut out = Vec::new()
+    let mut i = 0
+    while i < rest.len() {
+        let token = rest[i]
+        match value_from_equals_token(token, name) {
+            Some(value) => out.push(value),
+            None => {
+                if token == long_prefix(name) && i + 1 < rest.len() && !strings.starts_with(rest[i + 1], "--") {
+                    out.push(rest[i + 1])
+                    i = i + 1
+                }
+            },
+        }
+        i = i + 1
+    }
+    out
+}

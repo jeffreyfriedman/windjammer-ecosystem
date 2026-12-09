@@ -88,7 +88,7 @@ fn test_values_on_a_bucket_bound_land_in_that_bucket() {
     let mut r = new_registry()
     ok(r.register("x", "", Kind::Histogram, [1.0, 2.0]))
     ok(r.histogram_observe("x", none(), 1.0))
-    assert_str_contains(r.render(), "x_bucket{le=\"1\"} 1")
+    assert_contains(r.render(), "x_bucket{le=\"1\"} 1")
 }
 
 @test
@@ -144,8 +144,8 @@ fn test_snapshot_round_trips_through_typed_json() {
         Ok(t) => t,
         Err(e) => e,
     }
-    assert_str_contains(text, "\"samples\"")
-    assert_str_contains(text, "\"name\":\"jobs\"")
+    assert_contains(text, "\"samples\"")
+    assert_contains(text, "\"name\":\"jobs\"")
     let back = match parse_snapshot(text) {
         Ok(s) => s,
         Err(e) => {

@@ -44,7 +44,7 @@ pub fn should_retry(attempt: int, max_attempts: int) -> bool {
 }
 
 /// Delay for `attempt` when retries remain; `None` when `should_retry` is false.
-pub fn retry_delay(backoff: Backoff, attempt: int, max_attempts: int) -> Option<int> {
+pub fn retry_delay(backoff: Backoff, attempt: int, max_attempts: int) -> int? {
     if !should_retry(attempt, max_attempts) {
         return None
     }

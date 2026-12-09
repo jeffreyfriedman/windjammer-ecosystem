@@ -374,14 +374,14 @@ fn test_parse_tsv_large_input() {
 @test
 fn test_write_tsv_round_trips() {
     let text = "a\tb\n1\t\n"
-    let out = write_tsv(parse_tsv(text)).unwrap()
-    assert_eq(out, text)
+    let out = write_tsv(parse_tsv(text))
+    assert_eq(out, Ok(text))
 }
 
 @test
 fn test_write_tsv_empty_is_empty_text() {
     let none: Vec<Vec<string>> = Vec::new()
-    assert_eq(write_tsv(none).unwrap(), "")
+    assert_eq(write_tsv(none), Ok(""))
 }
 
 @test

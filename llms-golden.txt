@@ -299,7 +299,7 @@ options:
 === collections_binary_search.wj ===
 // golden: binary search
 // idiom: integer midpoint arithmetic on a sorted Vec; return Option<int> for "maybe found"
-fn find(items: Vec<int>, target: int) -> Option<int> {
+fn find(items: Vec<int>, target: int) -> int? {
     if items.len() == 0 {
         return None
     }
@@ -909,7 +909,7 @@ fn sum_or_skip(items: Vec<string>) -> int {
     total
 }
 
-fn parse_bool(text: string) -> Option<bool> {
+fn parse_bool(text: string) -> bool? {
     match text {
         "yes" | "true" | "1" => Some(true),
         "no" | "false" | "0" => Some(false),
@@ -1197,7 +1197,7 @@ reading a missing file is an Err, not a crash
 use std::collections::VecDeque
 use std::collections::HashMap
 
-fn solve(maze: Vec<string>) -> Option<int> {
+fn solve(maze: Vec<string>) -> int? {
     let rows: int = maze.len() as int
     let cols: int = maze[0].len() as int
     let mut dist: HashMap<int, int> = HashMap::new()
@@ -1370,7 +1370,7 @@ fn friends_of(graph: HashMap<string, Vec<string>>, name: string) -> Vec<string> 
     graph.get(name) ?? []
 }
 
-fn distance(graph: HashMap<string, Vec<string>>, from: string, to: string) -> Option<int> {
+fn distance(graph: HashMap<string, Vec<string>>, from: string, to: string) -> int? {
     if from == to {
         return Some(0)
     }
@@ -1806,8 +1806,8 @@ use std::json
 struct Profile {
     @json(rename = "userName")
     name: string,
-    nickname: Option<string>,
-    age: Option<int>,
+    nickname: string?,
+    age: int?,
 }
 
 fn describe(p: Profile) -> string {
@@ -2286,7 +2286,7 @@ fn parse(text: string) -> Result<Vec<Entry>, string> {
     Ok(entries)
 }
 
-fn get(entries: Vec<Entry>, section: string, key: string) -> Option<string> {
+fn get(entries: Vec<Entry>, section: string, key: string) -> string? {
     for e in entries {
         if e.section == section && e.key == key {
             return Some(e.value)
@@ -2908,7 +2908,7 @@ struct Row {
     price: int,
 }
 
-fn parse_row(line: string) -> Option<Row> {
+fn parse_row(line: string) -> Row? {
     let cells: Vec<string> = line.split(",").collect()
     if cells.len() != 3 {
         return None
@@ -3358,11 +3358,11 @@ impl<T> Stack<T> {
         self.items.push(item)
     }
 
-    fn pop(self) -> Option<T> {
+    fn pop(self) -> T? {
         self.items.pop()
     }
 
-    fn peek(self) -> Option<T> {
+    fn peek(self) -> T? {
         if self.items.len() == 0 {
             return None
         }
@@ -3448,16 +3448,16 @@ equal values compare equal: true
 // idiom: match, if let, `??` default, map and and_then chain Option values without unwrap
 struct User {
     name: string,
-    email: Option<string>,
-    age: Option<int>,
+    email: string?,
+    age: int?,
 }
 
-fn domain(email: string) -> Option<string> {
+fn domain(email: string) -> string? {
     let parts: Vec<string> = email.split("@").collect()
     if parts.len() == 2 { Some(parts[1]) } else { None }
 }
 
-fn email_domain(u: User) -> Option<string> {
+fn email_domain(u: User) -> string? {
     u.email.and_then(|e| domain(e))
 }
 

@@ -73,7 +73,7 @@ impl Cache {
     }
 
     /// The value if present and not expired; a hit makes the entry most recently used.
-    pub fn get(self, key: string, now: int) -> Option<string> {
+    pub fn get(self, key: string, now: int) -> string? {
         match self.entries.get(key) {
             Some(e) => {
                 if expired(e, now) {
@@ -96,7 +96,7 @@ impl Cache {
     }
 
     /// Like `get` without touching recency or the counters.
-    pub fn peek(self, key: string, now: int) -> Option<string> {
+    pub fn peek(self, key: string, now: int) -> string? {
         match self.entries.get(key) {
             Some(e) => {
                 if expired(e, now) {

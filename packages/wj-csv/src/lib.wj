@@ -58,7 +58,7 @@ pub fn require_empty(rows: Vec<Vec<string>>) -> Result<int, string> {
 }
 
 /// Cell at `(row, col)`, or `None` when out of bounds.
-pub fn get_cell(rows: Vec<Vec<string>>, row: int, col: int) -> Option<string> {
+pub fn get_cell(rows: Vec<Vec<string>>, row: int, col: int) -> string? {
     if row < 0 {
         return None
     }
@@ -88,7 +88,7 @@ pub fn has_column(headers: Vec<string>, name: string) -> bool {
 }
 
 /// Index of `name` in `headers`, or `None` when missing.
-pub fn column_index(headers: Vec<string>, name: string) -> Option<int> {
+pub fn column_index(headers: Vec<string>, name: string) -> int? {
     let mut i = 0
     while i < headers.len() {
         if headers[i] == name {
@@ -108,7 +108,7 @@ pub fn require_column(headers: Vec<string>, name: string) -> Result<int, string>
 }
 
 /// Row at `index`, or `None` when out of bounds.
-pub fn get_row(rows: Vec<Vec<string>>, index: int) -> Option<Vec<string>> {
+pub fn get_row(rows: Vec<Vec<string>>, index: int) -> Vec<string>? {
     if index < 0 {
         return None
     }
@@ -135,7 +135,7 @@ pub fn cell_or(rows: Vec<Vec<string>>, row: int, col: int, default: string) -> s
 }
 
 /// Last row, or None when the table is empty.
-pub fn last_row(rows: Vec<Vec<string>>) -> Option<Vec<string>> {
+pub fn last_row(rows: Vec<Vec<string>>) -> Vec<string>? {
     let n = row_count(rows)
     if n == 0 {
         return None

@@ -155,7 +155,7 @@ pub fn suggest(input: string, candidates: Vec<string>, max_distance: int) -> Vec
 }
 
 /// The single closest candidate within the default tolerance, or `None`. An exact match (ignoring case) wins.
-pub fn did_you_mean(input: string, candidates: Vec<string>) -> Option<string> {
+pub fn did_you_mean(input: string, candidates: Vec<string>) -> string? {
     let found = suggest(input, candidates, default_tolerance(input))
     if found.len() == 0 {
         return None

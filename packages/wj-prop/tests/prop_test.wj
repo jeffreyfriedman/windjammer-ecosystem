@@ -172,9 +172,9 @@ fn test_reports_name_the_seed_and_replay_exactly() {
     let small = first.shrunk.parse::<int>().unwrap_or(-1)
     assert_eq(small % 7, 3)
     assert(small <= first.failing.parse::<int>().unwrap_or(0), "shrinking never grows the input")
-    assert_str_contains(describe(first), "seed 42")
+    assert_contains(describe(first), "seed 42")
     let other = check_int(with_seed(config(), SEVEN), ZERO, MILLION, |n| n % 7 != 3)
-    assert_str_contains(describe(other), "seed 7")
+    assert_contains(describe(other), "seed 7")
     assert(other.failing != first.failing || other.case != first.case, "a different seed explores different cases")
 }
 

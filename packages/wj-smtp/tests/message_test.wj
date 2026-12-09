@@ -78,7 +78,7 @@ fn test_unicode_attachment_name_uses_rfc_2231() {
     let mut m = new_message(address("", "a@example.com"), [address("", "b@example.com")], "s", "t")
     m.message_id = "1@x.co"
     m.attachments = [Attachment { filename: "r\u{e9}sum\u{e9}.pdf", content_type: "application/pdf", data: pattern(3) }]
-    assert_str_contains(built(build(m)), "Content-Disposition: attachment; filename*=utf-8''r%C3%A9sum%C3%A9.pdf\r\n")
+    assert_contains(built(build(m)), "Content-Disposition: attachment; filename*=utf-8''r%C3%A9sum%C3%A9.pdf\r\n")
 }
 
 fn reply_of(text: string) -> Reply {

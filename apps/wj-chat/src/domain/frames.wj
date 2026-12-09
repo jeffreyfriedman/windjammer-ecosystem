@@ -1,11 +1,11 @@
 /// A frame received from a client (JSON text over the socket).
 pub struct InFrame {
     pub kind: string,
-    pub token: Option<string>,
-    pub room: Option<string>,
-    pub text: Option<string>,
-    pub to: Option<string>,
-    pub limit: Option<int>,
+    pub token: string?,
+    pub room: string?,
+    pub text: string?,
+    pub to: string?,
+    pub limit: int?,
 }
 
 pub struct HistoryItem {

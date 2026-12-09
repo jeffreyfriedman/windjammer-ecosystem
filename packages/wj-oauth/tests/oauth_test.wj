@@ -262,7 +262,7 @@ fn test_signature_check_alone_and_unicode_claims() {
     assert(verify_hs256(t, "s3cret-key").is_ok(), "valid signature")
     assert(verify_hs256(t, "x").is_err(), "wrong secret")
     match verify_hs256(t, "s3cret-key") {
-        Ok(p) => assert_str_contains(p.payload_json, "\"sub\":\"user-42\""),
+        Ok(p) => assert_contains(p.payload_json, "\"sub\":\"user-42\""),
         Err(e) => assert(false, e),
     }
     let loose = Expect { issuer: "", audience: "", nonce: "", now: 1700000000, leeway: 0 }

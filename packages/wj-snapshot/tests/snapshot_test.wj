@@ -103,7 +103,7 @@ fn test_missing_snapshot_fails_unless_updating() {
     let r = check(dir, "greeting", "hello\n", false)
     assert(!r.ok, "must fail")
     assert_eq(r.status, "missing")
-    assert_str_contains(r.message, "WJ_UPDATE_SNAPSHOTS=1")
+    assert_contains(r.message, "WJ_UPDATE_SNAPSHOTS=1")
     assert(!fs.exists("${dir}/greeting.snap"), "nothing was written")
     let made = check(dir, "greeting", "hello\n", true)
     assert(made.ok, "created")

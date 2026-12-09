@@ -6,7 +6,7 @@ pub fn is_match(pattern: string, text: string) -> Result<bool, string> {
 }
 
 /// First match substring, or None.
-pub fn find(pattern: string, text: string) -> Result<Option<string>, string> {
+pub fn find(pattern: string, text: string) -> Result<string?, string> {
     regex.find(pattern, text)
 }
 

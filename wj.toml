@@ -15,5 +15,5 @@
 # - Bump it only in a commit that shows the ecosystem CI loop green with the new compiler. One bump per commit.
 
 [toolchain]
-wj = "7dc9161a75"
+wj = "056fb830fd"
 repo = "https://github.com/jeffreyfriedman/windjammer.git"

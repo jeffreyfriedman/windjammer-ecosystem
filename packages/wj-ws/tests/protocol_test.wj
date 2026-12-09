@@ -104,7 +104,7 @@ fn test_payload_limit_applies_before_the_bytes_arrive() {
     let header_only = from_hex("82 7e 04 00")
     match decode(header_only, 1000) {
         Ok(_) => assert(false, "a 1024 byte payload must exceed a 1000 byte limit"),
-        Err(e) => assert_str_contains(e, "exceeds the limit"),
+        Err(e) => assert_contains(e, "exceeds the limit"),
     }
     assert_eq(error_of(header_only), "need more")
 }

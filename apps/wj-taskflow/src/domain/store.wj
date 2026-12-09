@@ -49,7 +49,7 @@ impl TaskStore {
         Ok(user)
     }
 
-    pub fn user(self, id: int) -> Option<User> {
+    pub fn user(self, id: int) -> User? {
         for u in self.users {
             if u.id == id {
                 return Some(u.clone()) // wj-gap: clone-moves-borrowed-field
@@ -58,7 +58,7 @@ impl TaskStore {
         None
     }
 
-    pub fn user_by_name(self, username: string) -> Option<User> {
+    pub fn user_by_name(self, username: string) -> User? {
         for u in self.users {
             if u.username == username {
                 return Some(u.clone()) // wj-gap: clone-moves-borrowed-field
@@ -81,7 +81,7 @@ impl TaskStore {
         project
     }
 
-    pub fn project(self, id: int) -> Option<Project> {
+    pub fn project(self, id: int) -> Project? {
         for p in self.projects {
             if p.id == id {
                 return Some(p.clone()) // wj-gap: clone-moves-borrowed-field
@@ -180,7 +180,7 @@ impl TaskStore {
         task
     }
 
-    pub fn task(self, id: int) -> Option<Task> {
+    pub fn task(self, id: int) -> Task? {
         for t in self.tasks {
             if t.id == id {
                 return Some(t.clone()) // wj-gap: clone-moves-borrowed-field
@@ -232,7 +232,7 @@ impl TaskStore {
     }
 
     /// Apply the given fields; returns the updated task, or None when `id` is unknown.
-    pub fn update_task(self, id: int, title: Option<string>, description: Option<string>, status: Option<string>, priority: Option<string>) -> Option<Task> {
+    pub fn update_task(self, id: int, title: string?, description: string?, status: string?, priority: string?) -> Task? {
         let mut updated = None
         let mut tasks = Vec::new()
         for t in self.tasks {

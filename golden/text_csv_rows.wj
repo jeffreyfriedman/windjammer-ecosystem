@@ -6,7 +6,7 @@ struct Row {
     price: int,
 }
 
-fn parse_row(line: string) -> Option<Row> {
+fn parse_row(line: string) -> Row? {
     let cells: Vec<string> = line.split(",").collect()
     if cells.len() != 3 {
         return None

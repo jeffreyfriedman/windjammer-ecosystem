@@ -22,7 +22,7 @@ pub fn filter(pattern: string, paths: Vec<string>) -> Vec<string> {
 }
 
 /// First path that matches `pattern`, or `None`.
-pub fn first_match(pattern: string, paths: Vec<string>) -> Option<string> {
+pub fn first_match(pattern: string, paths: Vec<string>) -> string? {
     let hits = filter(pattern, paths)
     if hits.len() == 0 {
         return None
@@ -65,7 +65,7 @@ pub fn exactly_one_match(pattern: string, paths: Vec<string>) -> bool {
 }
 
 /// Last path that matches `pattern`, or `None`.
-pub fn last_match(pattern: string, paths: Vec<string>) -> Option<string> {
+pub fn last_match(pattern: string, paths: Vec<string>) -> string? {
     let hits = filter(pattern, paths)
     if hits.len() == 0 {
         return None

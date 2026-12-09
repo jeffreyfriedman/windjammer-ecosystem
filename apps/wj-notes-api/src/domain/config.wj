@@ -281,7 +281,7 @@ fn max_body_len_from_env() -> int {
 }
 
 /// Milliseconds from bare digits or duration (`2m`, `500ms`). Digits are ms.
-fn parse_window_ms(text: string) -> Option<int> {
+fn parse_window_ms(text: string) -> int? {
     let text = own_cfg(text)
     match parse_positive_int(text) {
         Some(n) => Some(n),
@@ -289,7 +289,7 @@ fn parse_window_ms(text: string) -> Option<int> {
     }
 }
 
-fn duration_ms(text: string) -> Option<int> {
+fn duration_ms(text: string) -> int? {
     let text = own_cfg(text)
     match parse_ms(text) {
         Ok(ms) => {

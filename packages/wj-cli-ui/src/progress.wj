@@ -53,7 +53,7 @@ pub fn redraw(line: string) -> string {
 }
 
 /// Estimated seconds remaining from elapsed milliseconds and progress; `None` before any progress.
-pub fn eta_seconds(done: int, total: int, elapsed_ms: int) -> Option<int> {
+pub fn eta_seconds(done: int, total: int, elapsed_ms: int) -> int? {
     if done <= 0 || total <= done {
         return None
     }

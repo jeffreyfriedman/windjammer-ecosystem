@@ -17,7 +17,7 @@ pub fn check_schedule(expr: string, at: CivilTime) -> Result<bool, string> {
     Ok(matches_cron(cron, at.minute, at.hour, at.day, at.month, at.day_of_week))
 }
 
-pub fn next_schedule(expr: string, from: CivilTime, max_minutes: int) -> Result<Option<CronDateTime>, string> {
+pub fn next_schedule(expr: string, from: CivilTime, max_minutes: int) -> Result<CronDateTime?, string> {
     match parse_cron(expr) {
         Ok(cron) => {
             let start = CronDateTime {

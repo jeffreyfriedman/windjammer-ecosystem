@@ -36,7 +36,7 @@ pub struct Taskflow {
     buckets: HashMap<string, WindowBucket>,
 }
 
-fn route_id(pattern: string, path: string) -> Option<int> {
+fn route_id(pattern: string, path: string) -> int? {
     match match_route(pattern, path) {
         Some(params) => match params.get("id") {
             Some(text) => match text.parse::<int>() {

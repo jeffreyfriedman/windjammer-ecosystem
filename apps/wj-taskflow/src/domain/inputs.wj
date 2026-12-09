@@ -12,7 +12,7 @@ pub struct LoginInput {
 
 pub struct ProjectInput {
     pub name: string,
-    pub description: Option<string>,
+    pub description: string?,
 }
 
 pub struct MemberInput {
@@ -22,15 +22,15 @@ pub struct MemberInput {
 
 pub struct TaskInput {
     pub title: string,
-    pub description: Option<string>,
-    pub priority: Option<string>,
+    pub description: string?,
+    pub priority: string?,
 }
 
 pub struct TaskPatch {
-    pub title: Option<string>,
-    pub description: Option<string>,
-    pub status: Option<string>,
-    pub priority: Option<string>,
+    pub title: string?,
+    pub description: string?,
+    pub status: string?,
+    pub priority: string?,
 }
 
 pub struct AssignInput {

@@ -3,7 +3,7 @@ use std::strings
 
 /// Match `path` against a pattern with optional `:param` segments.
 /// Returns captured params on success, or `None` when the shape differs.
-pub fn match_route(pattern: string, path: string) -> Option<HashMap<string, string>> {
+pub fn match_route(pattern: string, path: string) -> HashMap<string, string>? {
     let pat_segs = split_segments(normalize_path(pattern))
     let path_segs = split_segments(normalize_path(path))
     if pat_segs.len() != path_segs.len() {
@@ -105,7 +105,7 @@ pub fn match_or(pattern: string, path: string, fallback: HashMap<string, string>
 }
 
 /// First `:param` name in a route pattern, without the colon.
-pub fn first_param_name(pattern: string) -> Option<string> {
+pub fn first_param_name(pattern: string) -> string? {
     let segs = split_segments(normalize_path(pattern))
     for seg in segs {
         if strings.starts_with(seg, ":") && strings.len(seg) > 1 {

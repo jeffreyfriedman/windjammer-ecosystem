@@ -45,7 +45,6 @@ fn trim_text(text: string) -> string {
 ///     assert_eq(get(ini, "server", "name"), Some("my app"))
 ///     Ok(())
 /// }
-
 /// ```
 pub fn parse(text: string) -> Result<Ini, string> {
     let mut sections: Vec<Section> = Vec::new()
@@ -198,7 +197,7 @@ fn parse_value(rest: string) -> Result<string, string> {
     Ok(trim_text(out))
 }
 
-fn find_section(ini: Ini, name: string) -> Option<Section> {
+fn find_section(ini: Ini, name: string) -> Section? {
     for s in ini.sections {
         if s.name == name {
             return Some(s)
@@ -208,7 +207,7 @@ fn find_section(ini: Ini, name: string) -> Option<Section> {
 }
 
 /// The value of `key` in `section` (use `""` for keys before any header). When a key repeats, the last one wins.
-pub fn get(ini: Ini, section: string, key: string) -> Option<string> {
+pub fn get(ini: Ini, section: string, key: string) -> string? {
     match find_section(ini, section) {
         Some(s) => {
             let mut found = None

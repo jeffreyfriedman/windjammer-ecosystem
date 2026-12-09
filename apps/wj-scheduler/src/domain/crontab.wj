@@ -4,7 +4,7 @@ use crate::domain::schedule::check_schedule
 use crate::domain::CivilTime
 
 /// Skip blank / comment lines; return trimmed expression otherwise.
-pub fn parse_crontab_line(line: string) -> Option<string> {
+pub fn parse_crontab_line(line: string) -> string? {
     let trimmed = strings.trim(line)
     if strings.len(trimmed) == 0 {
         return None
@@ -70,7 +70,7 @@ pub fn require_first(exprs: Vec<string>) -> Result<string, string> {
 }
 
 /// First expression, or None when empty.
-pub fn first_expr(exprs: Vec<string>) -> Option<string> {
+pub fn first_expr(exprs: Vec<string>) -> string? {
     if exprs.len() == 0 {
         return None
     }
@@ -86,7 +86,7 @@ pub fn require_last(exprs: Vec<string>) -> Result<string, string> {
 }
 
 /// Last expression, or None when empty.
-pub fn last_expr(exprs: Vec<string>) -> Option<string> {
+pub fn last_expr(exprs: Vec<string>) -> string? {
     let n = exprs.len()
     if n == 0 {
         return None
@@ -95,7 +95,7 @@ pub fn last_expr(exprs: Vec<string>) -> Option<string> {
 }
 
 /// The only expression when the list has exactly one entry.
-pub fn only_expr(exprs: Vec<string>) -> Option<string> {
+pub fn only_expr(exprs: Vec<string>) -> string? {
     if exprs.len() == 1 {
         Some(exprs[0])
     } else {

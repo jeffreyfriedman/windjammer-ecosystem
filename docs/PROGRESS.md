@@ -13,7 +13,7 @@ Replaces the old weekly log. Levels:
 | Package | Level | pub fns | tests (interpreted / compiled) |
 |---|---|---|---|
 | wj-base64 | Wrapper + Basic-auth header helpers | 18 | 14 / 14 |
-| wj-cli-args | Subset (flags, positionals) | 30 | 37 / n.m. |
+| wj-cli-args | Subset (flags, positionals) | 30 | 38 / n.m. |
 | wj-compress | Wrapper (Accept-Encoding negotiation, gzip) | 22 | 21 / 21 |
 | wj-config | Subset (layered config) | 23 | 19 / 19 |
 | wj-cookie | Subset (Cookie / Set-Cookie) | 23 | 20 / 20 |
@@ -72,7 +72,7 @@ Replaces the old weekly log. Levels:
 | wj-trace | Spans, sampling, traceparent, exporter trait | 17 | 18 / 18 |
 | wj-middleware | Middleware pipeline: Layer trait objects, closure handler | 16 | 10 / 10 |
 | wj-pagination | Offset and keyset pagination, page strips, Link headers | 11 | 22 / 22 |
-| wj-ini | INI config: parse, typed getters, edit, write | 16 | 22 / 22 |
+| wj-ini | INI config: parse, typed getters, edit, write | 15 | 23 / n.m. |
 | wj-ulid | ULIDs: time-sortable ids, monotonic generation | 9 | 20 / 20 |
 | wj-bytesize | Human byte sizes and rates, exact parse and format | 6 | 18 / 18 |
 | wj-fuzzy | Edit distance, did-you-mean, picker scoring | 9 | 20 / 20 |

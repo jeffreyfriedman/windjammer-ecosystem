@@ -192,3 +192,11 @@ fn test_integers_beyond_32_bits_and_junk() {
     assert(get_int(ini, "a", "float").is_err())
     assert(get_int(ini, "a", "space").is_err())
 }
+
+@test
+fn test_get_int_accepts_quoted_surrounding_whitespace_but_not_inner() {
+    let ini = must(parse("[a]\npadded = \" 42 \"\ninner = \"4 2\"\n"))
+    assert_eq(get(ini, "a", "padded").unwrap(), " 42 ")
+    assert_eq(must(get_int(ini, "a", "padded")), 42)
+    assert_eq(get_int(ini, "a", "inner").unwrap_err(), "[a] inner: '4 2' is not an integer")
+}

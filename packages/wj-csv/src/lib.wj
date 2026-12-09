@@ -1,4 +1,5 @@
 use std::csv
+use std::strings
 
 /// Parse CSV text into rows (RFC-style quoting via runtime `std::csv`).
 pub fn parse(text: string) -> Result<Vec<Vec<string>>, string> {
@@ -164,4 +165,43 @@ pub fn require_cell(rows: Vec<Vec<string>>, row: int, col: int) -> Result<string
         Some(v) => Ok(v),
         None => Err("expected cell"),
     }
+}
+
+/// Parse tab-separated text into rows. Tabs split cells and there is no quoting.
+/// `\r\n` line ends are accepted; blank lines and lines starting with `#` are skipped.
+/// A trailing tab yields a trailing empty cell.
+pub fn parse_tsv(text: string) -> Vec<Vec<string>> {
+    let mut rows = Vec::new()
+    for line in strings.split_lines(text) {
+        if strings.trim(line) == "" || strings.starts_with(line, "#") {
+            continue
+        }
+        rows.push(strings.split(line, "\t"))
+    }
+    rows
+}
+
+/// Serialize rows as tab-separated text, one `\n`-terminated line per row.
+/// Err when a cell holds a tab or a line break, since TSV cannot quote them.
+pub fn write_tsv(rows: Vec<Vec<string>>) -> Result<string, string> {
+    let mut out = ""
+    let mut r = 0
+    while r < rows.len() {
+        let row = rows[r]
+        let mut c = 0
+        while c < row.len() {
+            let cell = row[c]
+            if strings.contains(cell, "\t") || strings.contains(cell, "\n") || strings.contains(cell, "\r") {
+                return Err("cell at row ${r} column ${c} holds a tab or line break")
+            }
+            if c > 0 {
+                out = "${out}\t"
+            }
+            out = "${out}${cell}"
+            c = c + 1
+        }
+        out = "${out}\n"
+        r = r + 1
+    }
+    Ok(out)
 }

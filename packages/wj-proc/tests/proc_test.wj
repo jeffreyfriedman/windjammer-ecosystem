@@ -1,3 +1,7 @@
+use crate::sh_stdout
+use crate::sh_stdout_or
+use crate::sh_lines
+use crate::succeeds
 use crate::quote
 use crate::capture
 use crate::sh
@@ -72,4 +76,71 @@ fn test_parse_loads_returns_all_three() {
     let ys = parse_loads("load average: 0.52, 0.58, 0.59")
     assert_eq(ys[1], 0.58)
     assert_eq(parse_loads("nothing")[0], 0.0)
+}
+
+fn test_sh_stdout_returns_text_whatever_the_status() {
+    match sh_stdout("echo hi; exit 4") {
+        Ok(text) => assert_eq(text, "hi\n"),
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_sh_stdout_empty_output_is_empty_text() {
+    match sh_stdout("true") {
+        Ok(text) => assert_eq(text, ""),
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_sh_stdout_keeps_unicode_and_large_output() {
+    match sh_stdout("printf 'caf\\303\\251 \\342\\230\\203'") {
+        Ok(text) => assert_eq(text, "café ☃"),
+        Err(e) => assert(false, e),
+    }
+    match sh_lines("i=0; while [ $i -lt 5000 ]; do echo line$i; i=$((i+1)); done") {
+        Ok(lines) => {
+            assert_eq(lines.len(), 5000)
+            assert_eq(lines[4999], "line4999")
+        },
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_sh_stdout_or_returns_the_output_when_the_shell_runs() {
+    assert_eq(sh_stdout_or("echo ok", "fallback"), "ok\n")
+}
+
+fn test_sh_lines_splits_and_drops_trailing_blank() {
+    match sh_lines("printf 'a\\nb\\n'") {
+        Ok(lines) => {
+            assert_eq(lines.len(), 2)
+            assert_eq(lines[0], "a")
+            assert_eq(lines[1], "b")
+        },
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_sh_lines_of_silent_command_is_empty() {
+    match sh_lines("true") {
+        Ok(lines) => assert_eq(lines.len(), 0),
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_sh_lines_keeps_blank_middle_lines() {
+    match sh_lines("printf 'a\\n\\nb\\n'") {
+        Ok(lines) => {
+            assert_eq(lines.len(), 3)
+            assert_eq(lines[1], "")
+        },
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_succeeds_true_and_false() {
+    assert(succeeds("true"), "true exits 0")
+    assert(!succeeds("false"), "false exits 1")
+    assert(!succeeds("exit 127"), "non-zero is not success")
+    assert(!succeeds("definitely-not-a-program-xyz 2>/dev/null"), "missing command is not success")
 }

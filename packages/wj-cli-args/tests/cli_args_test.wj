@@ -1,3 +1,6 @@
+use crate::parse_int
+use crate::long_flag_int_or
+use crate::long_flag_values
 use crate::read_argv
 use crate::tail
 use crate::arg_count
@@ -323,4 +326,103 @@ fn test_require_tail() {
         Ok(_) => assert(false, "tail must Err"),
         Err(msg) => assert(strings.contains(msg, "tail"), "mentions tail"),
     }
+}
+
+fn argv(items: Vec<string>) -> Vec<string> {
+    let mut out = Vec::new()
+    out.push("prog")
+    for i in items { out.push(i) }
+    out
+}
+
+fn expect_err(r: Result<int, string>, needle: string) {
+    match r {
+        Ok(n) => assert(false, "expected Err, got ${n}"),
+        Err(e) => assert(strings.contains(e, needle), "error '${e}' should mention '${needle}'"),
+    }
+}
+
+fn test_parse_int_accepts_signs_and_whitespace() {
+    assert_eq(parse_int("42"), Ok(42))
+    assert_eq(parse_int("-7"), Ok(-7))
+    assert_eq(parse_int("+7"), Ok(7))
+    assert_eq(parse_int("  12\n"), Ok(12))
+    assert_eq(parse_int("0"), Ok(0))
+    assert_eq(parse_int("007"), Ok(7))
+}
+
+fn test_parse_int_largest_accepted() {
+    assert_eq(parse_int("999999999999999999"), Ok(999999999999999999))
+}
+
+fn test_parse_int_rejects_empty_and_blank() {
+    expect_err(parse_int(""), "not an integer")
+    expect_err(parse_int("   "), "not an integer")
+    expect_err(parse_int("-"), "not an integer")
+}
+
+fn test_parse_int_rejects_malformed() {
+    expect_err(parse_int("12a"), "not an integer")
+    expect_err(parse_int("1.5"), "not an integer")
+    expect_err(parse_int("1 2"), "not an integer")
+    expect_err(parse_int("--3"), "not an integer")
+    expect_err(parse_int("0x10"), "not an integer")
+}
+
+fn test_parse_int_rejects_unicode_digits() {
+    expect_err(parse_int("١٢"), "not an integer")
+    expect_err(parse_int("１２"), "not an integer")
+    expect_err(parse_int("é"), "not an integer")
+}
+
+fn test_parse_int_rejects_very_large() {
+    expect_err(parse_int("1000000000000000000"), "out of range")
+    expect_err(parse_int("99999999999999999999999999"), "out of range")
+}
+
+fn test_long_flag_int_or_reads_both_forms() {
+    assert_eq(long_flag_int_or(argv(["--port=8080"]), "port", 1), Ok(8080))
+    assert_eq(long_flag_int_or(argv(["--port", "9"]), "port", 1), Ok(9))
+}
+
+fn test_long_flag_int_or_default_when_absent() {
+    assert_eq(long_flag_int_or(argv(["--other=3"]), "port", 5), Ok(5))
+    assert_eq(long_flag_int_or(argv([]), "port", -1), Ok(-1))
+}
+
+fn test_long_flag_int_or_malformed_value_is_err_naming_the_flag() {
+    expect_err(long_flag_int_or(argv(["--port=abc"]), "port", 1), "--port")
+    expect_err(long_flag_int_or(argv(["--port="]), "port", 1), "not an integer")
+    expect_err(long_flag_int_or(argv(["--port=99999999999999999999"]), "port", 1), "out of range")
+}
+
+fn test_long_flag_values_collects_repeats_in_order() {
+    let v = long_flag_values(argv(["--skip=a", "--x", "--skip", "b", "pos", "--skip=c"]), "skip")
+    assert_eq(v.len(), 3)
+    assert_eq(v[0], "a")
+    assert_eq(v[1], "b")
+    assert_eq(v[2], "c")
+}
+
+fn test_long_flag_values_empty_when_absent_or_valueless() {
+    assert_eq(long_flag_values(argv(["--x"]), "skip").len(), 0)
+    assert_eq(long_flag_values(argv(["--skip"]), "skip").len(), 0)
+    assert_eq(long_flag_values(argv(["--skip", "--other"]), "skip").len(), 0)
+}
+
+fn test_long_flag_values_keeps_unicode_and_empty_equals_value() {
+    let v = long_flag_values(argv(["--name=héllo", "--name="]), "name")
+    assert_eq(v.len(), 2)
+    assert_eq(v[0], "héllo")
+    assert_eq(v[1], "")
+}
+
+fn test_long_flag_values_ignores_program_name_and_prefix_names() {
+    assert_eq(long_flag_values(["--skip=a", "--skipper=b"], "skip").len(), 0)
+    assert_eq(long_flag_values(argv(["--skipper=b"]), "skip").len(), 0)
+}
+
+fn test_parse_int_long_non_numeric_is_not_an_integer_not_out_of_range() {
+    expect_err(parse_int("abcdefghijklmnopqrstuvwxyz"), "not an integer")
+    expect_err(parse_int("12345678901234567890x"), "not an integer")
 }

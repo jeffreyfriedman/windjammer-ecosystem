@@ -2,6 +2,7 @@
 //! escapes, typed getters, and a writer whose output parses back to the same document.
 
 use std::strings
+use wj_cli_args::parse_int
 
 /// One `key = value` pair.
 pub struct Entry {
@@ -248,39 +249,12 @@ pub fn get_or(ini: Ini, section: string, key: string, fallback: string) -> strin
 /// An integer value. `Err` names the section and key when the value is missing or not a number.
 pub fn get_int(ini: Ini, section: string, key: string) -> Result<int, string> {
     match get(ini, section, key) {
-        Some(v) => match parse_int_text(v) {
-            Some(n) => Ok(n),
-            None => Err("[${section}] ${key}: '${v}' is not an integer"),
+        Some(v) => match parse_int(v) {
+            Ok(n) => Ok(n),
+            Err(_) => Err("[${section}] ${key}: '${v}' is not an integer"),
         },
         None => Err("[${section}] ${key}: missing"),
     }
-}
-
-/// Parse an optionally signed decimal integer of at most 18 digits; anything else is `None`.
-pub fn parse_int_text(text: string) -> int? {
-    let cs = strings.chars(text)
-    let mut i = 0
-    let mut negative = false
-    if cs.len() > 0 && (cs[0] == '-' || cs[0] == '+') {
-        negative = cs[0] == '-'
-        i = 1
-    }
-    if i >= cs.len() || cs.len() - i > 18 {
-        return None
-    }
-    let mut n = 0
-    while i < cs.len() {
-        let d = strings.substring_chars(text, i, i + 1)
-        if strings.len(d) != 1 || !strings.contains("0123456789", d) {
-            return None
-        }
-        n = n * 10 + (strings.parse_i32(d) as int)
-        i = i + 1
-    }
-    if negative {
-        return Some(0 - n)
-    }
-    Some(n)
 }
 
 /// A boolean value: `true/false`, `yes/no`, `on/off`, `1/0` in any letter case.

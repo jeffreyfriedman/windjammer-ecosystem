@@ -23,7 +23,7 @@
 | wj-cookie | Cookie / Set-Cookie parse and format | std |
 | wj-cors | CORS decisions and headers | std |
 | wj-cron | Cron expression parse and match | std |
-| wj-csv | CSV parse and write | std |
+| wj-csv | CSV and TSV parse and write | std |
 | wj-decimal | Fixed-point decimals, rounding modes, allocation | std |
 | wj-dotenv | `.env` parsing | std |
 | wj-duration | Duration parse and format | std |
@@ -64,7 +64,7 @@
 | wj-trace | Spans, trace ids, sampling, `traceparent`, exporter trait | std |
 | wj-middleware | Request/response middleware pipeline over `Layer` trait objects | std |
 | wj-pagination | Offset and keyset pagination, page strips, `Link` headers | std |
-| wj-ini | INI parse, typed getters, edit and write (round-trips) | std |
+| wj-ini | INI parse, typed getters, edit and write (round-trips) | std, wj-cli-args |
 | wj-ulid | Time-sortable ULIDs, monotonic generation, injected clock | std |
 | wj-bytesize | Human byte sizes (IEC and SI) and rates, exact integer parse and format | std |
 | wj-fuzzy | Edit distance, did-you-mean hints, subsequence picker scoring | std |

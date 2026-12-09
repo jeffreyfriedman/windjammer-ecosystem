@@ -13,13 +13,13 @@ Replaces the old weekly log. Levels:
 | Package | Level | pub fns | tests (interpreted / compiled) |
 |---|---|---|---|
 | wj-base64 | Wrapper + Basic-auth header helpers | 18 | 14 / 14 |
-| wj-cli-args | Subset (flags, positionals) | 27 | 24 / 24 |
+| wj-cli-args | Subset (flags, positionals) | 30 | 38 / n.m. |
 | wj-compress | Wrapper (Accept-Encoding negotiation, gzip) | 22 | 21 / 21 |
 | wj-config | Subset (layered config) | 23 | 19 / 19 |
 | wj-cookie | Subset (Cookie / Set-Cookie) | 23 | 20 / 20 |
 | wj-cors | Subset | 17 | 17 / 17 |
 | wj-cron | Subset (cron expressions) | 11 | 34 / 34 |
-| wj-csv | Subset | 17 | 16 / 16 |
+| wj-csv | Subset | 19 | 26 / n.m. |
 | wj-dotenv | Subset | 18 | 18 / 18 |
 | wj-duration | Subset | 25 | 25 / 25 |
 | wj-event | In-process event bus | 24 | 22 / 22 |
@@ -72,14 +72,14 @@ Replaces the old weekly log. Levels:
 | wj-trace | Spans, sampling, traceparent, exporter trait | 17 | 18 / 18 |
 | wj-middleware | Middleware pipeline: Layer trait objects, closure handler | 16 | 10 / 10 |
 | wj-pagination | Offset and keyset pagination, page strips, Link headers | 11 | 22 / 22 |
-| wj-ini | INI config: parse, typed getters, edit, write | 16 | 22 / 22 |
+| wj-ini | INI config: parse, typed getters, edit, write | 15 | 23 / n.m. |
 | wj-ulid | ULIDs: time-sortable ids, monotonic generation | 9 | 20 / 20 |
 | wj-bytesize | Human byte sizes and rates, exact parse and format | 6 | 18 / 18 |
 | wj-fuzzy | Edit distance, did-you-mean, picker scoring | 9 | 20 / 20 |
 | wj-money | Money in minor units: arithmetic, basis points, allocation | 17 | 25 / 25 |
 | wj-gitignore | Subset (.gitignore matching) | 3 | 12 / 12 |
 | wj-json-doc | Order-preserving JSON documents | 24 | 12 / 12 |
-| wj-proc | Wrapper (process, git, CPU timing) | 12 | 8 / 8 |
+| wj-proc | Wrapper (process, git, CPU timing) | 16 | 16 / n.m. |
 | wj-stats | Descriptive statistics | 8 | 5 / 5 |
 | wj-table | Terminal and markdown tables | 10 | 4 / 4 |
 

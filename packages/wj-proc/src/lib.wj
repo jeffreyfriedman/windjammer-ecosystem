@@ -187,3 +187,41 @@ fn zero_loads() -> Vec<f64> {
     out.push(0.0)
     out
 }
+
+/// Standard output of a command line run through `sh -c`, whatever its exit status; Err only when `sh` cannot start.
+pub fn sh_stdout(command: string) -> Result<string, string> {
+    match sh(command) {
+        Ok(o) => Ok(o.stdout),
+        Err(e) => Err(e),
+    }
+}
+
+/// Like `sh_stdout`, but `fallback` when the shell cannot start.
+pub fn sh_stdout_or(command: string, fallback: string) -> string {
+    match sh_stdout(command) {
+        Ok(text) => text,
+        Err(_) => fallback,
+    }
+}
+
+/// Lines of standard output (no trailing empty line, `\r\n` accepted); Err only when `sh` cannot start.
+pub fn sh_lines(command: string) -> Result<Vec<string>, string> {
+    match sh_stdout(command) {
+        Ok(text) => {
+            let mut lines = Vec::new()
+            for line in strings.split_lines(text) {
+                lines.push(line)
+            }
+            Ok(lines)
+        },
+        Err(e) => Err(e),
+    }
+}
+
+/// True when the command line exits with status 0; false for any other status or when `sh` cannot start.
+pub fn succeeds(command: string) -> bool {
+    match sh(command) {
+        Ok(o) => o.status == 0,
+        Err(_) => false,
+    }
+}

@@ -386,20 +386,29 @@ fn test_write_tsv_empty_is_empty_text() {
 
 @test
 fn test_write_tsv_rejects_tab_and_newline_cells() {
-    let mut r1 = Vec::new()
-    r1.push(["ok", "has\ttab"])
+    let mut c1 = Vec::new()
+    c1.push("ok")
+    c1.push("has\ttab")
+    let mut r1: Vec<Vec<string>> = Vec::new()
+    r1.push(c1)
     match write_tsv(r1) {
         Ok(_) => assert(false, "tab cell must Err"),
         Err(e) => assert(strings.contains(e, "row 0 column 1"), e),
     }
-    let mut r2 = Vec::new()
-    r2.push(["a"])
-    r2.push(["line\nbreak"])
+    let mut c2a = Vec::new()
+    c2a.push("a")
+    let mut c2b = Vec::new()
+    c2b.push("line\nbreak")
+    let mut r2: Vec<Vec<string>> = Vec::new()
+    r2.push(c2a)
+    r2.push(c2b)
     match write_tsv(r2) {
         Ok(_) => assert(false, "newline cell must Err"),
         Err(e) => assert(strings.contains(e, "row 1 column 0"), e),
     }
-    let mut r3 = Vec::new()
-    r3.push(["cr\rhere"])
+    let mut c3 = Vec::new()
+    c3.push("cr\rhere")
+    let mut r3: Vec<Vec<string>> = Vec::new()
+    r3.push(c3)
     assert(write_tsv(r3).is_err(), "carriage return must Err")
 }

@@ -40,7 +40,7 @@ pub fn default_policy() -> Policy {
     Policy { idle_ms: 1800000, absolute_ms: 43200000 }
 }
 
-fn verdict(p: Policy, s: Session, now: int) -> Option<Miss> {
+fn verdict(p: Policy, s: Session, now: int) -> Miss? {
     if p.absolute_ms > 0 && now - s.created_at >= p.absolute_ms {
         return Some(Miss::AbsoluteTimeout)
     }
@@ -113,7 +113,7 @@ impl Store {
     }
 
     /// Read a value from a live session (this counts as use).
-    pub fn get(self, id: string, key: string, now: int) -> Option<string> {
+    pub fn get(self, id: string, key: string, now: int) -> string? {
         match self.touch(id, now) {
             Err(_) => None,
             Ok(_) => {
@@ -173,7 +173,7 @@ impl Store {
     }
 
     /// The CSRF token of a live session.
-    pub fn csrf_token(self, id: string, now: int) -> Option<string> {
+    pub fn csrf_token(self, id: string, now: int) -> string? {
         match self.touch(id, now) {
             Err(_) => None,
             Ok(_) => {
@@ -260,7 +260,7 @@ pub fn clear_cookie_value(name: string, secure: bool) -> string {
 }
 
 /// Find the session id in a request `Cookie` header (`a=1; sid=abc; b=2`).
-pub fn id_from_cookie_header(header: string, name: string) -> Option<string> {
+pub fn id_from_cookie_header(header: string, name: string) -> string? {
     let prefix = "${name}="
     for part in strings.split(header, ";") {
         let p = strings.trim(part)

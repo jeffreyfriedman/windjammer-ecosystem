@@ -7,7 +7,7 @@ fn friends_of(graph: HashMap<string, Vec<string>>, name: string) -> Vec<string> 
     graph.get(name) ?? []
 }
 
-fn distance(graph: HashMap<string, Vec<string>>, from: string, to: string) -> Option<int> {
+fn distance(graph: HashMap<string, Vec<string>>, from: string, to: string) -> int? {
     if from == to {
         return Some(0)
     }

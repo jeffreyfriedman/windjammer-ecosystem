@@ -57,7 +57,7 @@ impl NoteStore {
         }
     }
 
-    pub fn get(self, id: int) -> Option<Note> {
+    pub fn get(self, id: int) -> Note? {
         lookup_note(self.notes, id)
     }
 
@@ -163,7 +163,7 @@ fn validate_max_len(field: string, value: string, max: int) -> Result<string, st
     require_max_len(field, value, max)
 }
 
-fn lookup_note(notes: HashMap<int, Note>, id: int) -> Option<Note> {
+fn lookup_note(notes: HashMap<int, Note>, id: int) -> Note? {
     for (note_id, note) in notes {
         if note_id == id {
             return Some(note)
@@ -172,7 +172,7 @@ fn lookup_note(notes: HashMap<int, Note>, id: int) -> Option<Note> {
     None
 }
 
-pub fn fetch_note(store: NoteStore, id: int) -> Option<Note> {
+pub fn fetch_note(store: NoteStore, id: int) -> Note? {
     lookup_note(store.notes, id)
 }
 

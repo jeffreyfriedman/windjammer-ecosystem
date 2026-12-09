@@ -221,7 +221,7 @@ impl NotesApp {
         }
     }
 
-    fn check_rate(self, client_key: string, now_ms: int) -> Option<HttpReply> {
+    fn check_rate(self, client_key: string, now_ms: int) -> HttpReply? {
         if self.config.rate_limit < 1 {
             return None
         }
@@ -528,14 +528,14 @@ fn cors_preflight(
     allowed: Vec<string>,
     methods: string,
     headers: string,
-) -> Option<wj_cors::CorsHeaders> {
+) -> wj_cors::CorsHeaders? {
     let origin = own(origin)
     let methods = own(methods)
     let headers = own(headers)
     preflight(origin, allowed, methods, headers)
 }
 
-fn cors_allow(origin: string, allowed: Vec<string>) -> Option<string> {
+fn cors_allow(origin: string, allowed: Vec<string>) -> string? {
     let origin = own(origin)
     allow_origin(origin, allowed)
 }
@@ -649,7 +649,7 @@ fn rate_key(client_key: string) -> string {
     client_key
 }
 
-fn route_match(pattern: string, path: string) -> Option<HashMap<string, string>> {
+fn route_match(pattern: string, path: string) -> HashMap<string, string>? {
     let pattern = own(pattern)
     let path = own(path)
     match_route(pattern, path)
@@ -869,7 +869,7 @@ fn own(value: string) -> string {
     value
 }
 
-fn parse_method(label: string) -> Option<HttpMethod> {
+fn parse_method(label: string) -> HttpMethod? {
     if label == "GET" {
         return Some(HttpMethod::GET)
     }

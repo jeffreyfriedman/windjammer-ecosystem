@@ -124,7 +124,7 @@ pub fn require_only_page(pages: Vec<GeneratedPage>) -> Result<GeneratedPage, str
 }
 
 /// The only page when the list has exactly one entry.
-pub fn only_page(pages: Vec<GeneratedPage>) -> Option<GeneratedPage> {
+pub fn only_page(pages: Vec<GeneratedPage>) -> GeneratedPage? {
     let mut kept = GeneratedPage {
         filename: "",
         title: "",

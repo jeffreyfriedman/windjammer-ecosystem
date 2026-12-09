@@ -32,7 +32,7 @@ pub fn new_assembler(max_message: int) -> Assembler {
 
 impl Assembler {
     /// Feed one frame. `Ok(None)` means the message is still incomplete.
-    pub fn push(self, frame: Frame) -> Result<Option<Message>, string> {
+    pub fn push(self, frame: Frame) -> Result<Message?, string> {
         if frame.opcode == OP_PING {
             return Ok(Some(Message::Ping(frame.payload)))
         }

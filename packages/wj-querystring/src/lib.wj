@@ -12,7 +12,7 @@ pub fn stringify(pairs: Vec<(string, string)>) -> string {
 }
 
 /// First value for `key`, or None.
-pub fn get(query: string, key: string) -> Option<string> {
+pub fn get(query: string, key: string) -> string? {
     let pairs = parse(query)
     let mut i = 0
     while i < pairs.len() {
@@ -188,7 +188,7 @@ pub fn require(query: string, key: string) -> Result<string, string> {
 }
 
 /// First unique key in parse order, if any.
-pub fn first_key(query: string) -> Option<string> {
+pub fn first_key(query: string) -> string? {
     let ks = keys(query)
     if ks.len() == 0 {
         return None
@@ -205,7 +205,7 @@ pub fn require_first_key(query: string) -> Result<string, string> {
 }
 
 /// Last unique key in parse order, if any.
-pub fn last_key(query: string) -> Option<string> {
+pub fn last_key(query: string) -> string? {
     let ks = keys(query)
     if ks.len() == 0 {
         return None
@@ -227,7 +227,7 @@ pub fn is_singleton(query: string) -> bool {
 }
 
 /// Last value for `key` in parse order, if any.
-pub fn last_value(query: string, key: string) -> Option<string> {
+pub fn last_value(query: string, key: string) -> string? {
     let values = get_all(query, key)
     if values.len() == 0 {
         return None

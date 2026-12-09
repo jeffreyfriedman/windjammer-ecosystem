@@ -262,7 +262,7 @@ pub fn require_earliest(items: Vec<Migration>) -> Result<int, string> {
 }
 
 /// Migration name for `version`, or None when absent.
-pub fn name_of_version(items: Vec<Migration>, version: int) -> Option<string> {
+pub fn name_of_version(items: Vec<Migration>, version: int) -> string? {
     for m in items {
         if m.version == version {
             return Some(m.name)

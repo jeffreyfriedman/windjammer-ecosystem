@@ -13,7 +13,7 @@ pub struct Command {
     pub files_with_matches: bool,
     pub respect_ignore: bool,
     pub include_hidden: bool,
-    pub replace: Option<string>,
+    pub replace: string?,
     pub write: bool,
 }
 

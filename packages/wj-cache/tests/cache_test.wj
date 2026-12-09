@@ -1,6 +1,6 @@
 use crate::lru::new_cache
 
-fn got(r: Option<string>) -> string {
+fn got(r: string?) -> string {
     match r {
         Some(v) => v,
         None => "-",

@@ -101,7 +101,7 @@ impl Queue {
 
     /// Hand out the best ready job (highest priority, then oldest) and lease it for `lease_ms`.
     /// A job whose lease ran out comes back as a retry; one that used its last attempt goes to the dead letters.
-    pub fn pop(self, now: int) -> Option<Job> {
+    pub fn pop(self, now: int) -> Job? {
         self.reap_expired(now)
         let mut best = -1
         let mut i = 0
@@ -238,7 +238,7 @@ impl Queue {
     }
 
     /// The earliest time a job could be handed out, or None when nothing is queued.
-    pub fn next_ready_at(self) -> Option<int> {
+    pub fn next_ready_at(self) -> int? {
         let mut found = false
         let mut best = 0
         let mut i = 0

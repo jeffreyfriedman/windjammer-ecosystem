@@ -78,7 +78,7 @@ pub struct Claims {
     pub email: string,
 }
 
-fn number_field(v: json::Value, name: string) -> Option<int> {
+fn number_field(v: json::Value, name: string) -> int? {
     match json.get(v, name) {
         Some(x) => json.as_i64(x),
         None => None,

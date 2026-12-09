@@ -8,7 +8,7 @@ pub fn format_check(matched: bool) -> string {
     "no-match"
 }
 
-pub fn format_next(when: Option<CronDateTime>) -> string {
+pub fn format_next(when: CronDateTime?) -> string {
     match when {
         Some(dt) => {
             let month = pad2(dt.month)

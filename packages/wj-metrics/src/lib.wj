@@ -299,7 +299,7 @@ impl Registry {
     }
 
     /// Current value of a counter or gauge series (`None` when it does not exist).
-    pub fn value_of(self, name: string, labels: Vec<(string, string)>) -> Option<float> {
+    pub fn value_of(self, name: string, labels: Vec<(string, string)>) -> float? {
         let key = label_text(sort_labels(labels), "")
         let at = self.series_index(name, key)
         if at < 0 {

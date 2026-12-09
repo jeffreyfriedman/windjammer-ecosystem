@@ -88,7 +88,7 @@ fn silent_flag_present(rest: Vec<string>) -> bool {
     false
 }
 
-fn retries_flag_value(rest: Vec<string>) -> Option<int> {
+fn retries_flag_value(rest: Vec<string>) -> int? {
     let prefix = "--retries="
     for token in rest {
         if strings.starts_with(token, prefix) {
@@ -99,7 +99,7 @@ fn retries_flag_value(rest: Vec<string>) -> Option<int> {
     None
 }
 
-fn timeout_flag_value(rest: Vec<string>) -> Option<int> {
+fn timeout_flag_value(rest: Vec<string>) -> int? {
     let prefix = "--timeout="
     for token in rest {
         if strings.starts_with(token, prefix) {
@@ -110,7 +110,7 @@ fn timeout_flag_value(rest: Vec<string>) -> Option<int> {
     None
 }
 
-fn output_path_value(rest: Vec<string>) -> Option<string> {
+fn output_path_value(rest: Vec<string>) -> string? {
     let prefix = "--output="
     let mut i = 0
     while i < rest.len() {
@@ -129,7 +129,7 @@ fn output_path_value(rest: Vec<string>) -> Option<string> {
     None
 }
 
-fn first_positional(rest: Vec<string>) -> Option<string> {
+fn first_positional(rest: Vec<string>) -> string? {
     let mut i = 0
     while i < rest.len() {
         let token = rest[i]

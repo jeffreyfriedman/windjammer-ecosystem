@@ -1,6 +1,6 @@
 // golden: binary search
 // idiom: integer midpoint arithmetic on a sorted Vec; return Option<int> for "maybe found"
-fn find(items: Vec<int>, target: int) -> Option<int> {
+fn find(items: Vec<int>, target: int) -> int? {
     if items.len() == 0 {
         return None
     }

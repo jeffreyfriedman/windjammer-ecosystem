@@ -15,9 +15,9 @@ fn test_script_urls_never_become_links_or_images() {
         let image = to_html("![x](${url})")
         assert(!image.contains("<img"), "image for ${url}: ${image}")
     }
-    assert_str_contains(to_html("[x](https://example.com/a)"), "<a href=\"https://example.com/a\">x</a>")
-    assert_str_contains(to_html("[x](mailto:a@b.co)"), "<a href=\"mailto:a@b.co\">")
-    assert_str_contains(to_html("![x](data:image/png;base64,AAAA)"), "<img src=\"data:image/png;base64,AAAA\"")
+    assert_contains(to_html("[x](https://example.com/a)"), "<a href=\"https://example.com/a\">x</a>")
+    assert_contains(to_html("[x](mailto:a@b.co)"), "<a href=\"mailto:a@b.co\">")
+    assert_contains(to_html("![x](data:image/png;base64,AAAA)"), "<img src=\"data:image/png;base64,AAAA\"")
 }
 
 @test

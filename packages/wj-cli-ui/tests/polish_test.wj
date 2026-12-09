@@ -33,7 +33,7 @@ use crate::prompt::parse_multi
 use crate::style::always
 use crate::style::never
 
-fn picks(r: Option<Vec<int>>) -> string {
+fn picks(r: Vec<int>?) -> string {
     match r {
         Some(v) => {
             let mut parts: Vec<string> = Vec::new()

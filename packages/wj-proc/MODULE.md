@@ -12,6 +12,6 @@ Process and git helpers for scripts: capture a program's result, time its CPU us
 - `tests/proc_test.wj`: quoting, status and stream capture, timing, load parsing, git.
 
 ## Invariants
-- Every spawn goes through `std::process::run_with_output`, so the capability gate sees the program name.
+- Every spawn goes through `std::process::run_with_args`, so the capability gate sees the program name.
 - `quote` makes any text one safe `sh` word.
 - `timed` removes the `time -p` report lines from the child's stderr.

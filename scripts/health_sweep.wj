@@ -29,7 +29,7 @@ fn run_mode(wj: string, logdir: string, dir: string, mode: string) -> string {
     let flag = if mode == "interp" { "--interpret" } else { "" }
     let log = logdir + "/" + strings.replace(dir, "/", "_") + "." + mode + ".log"
     let cmd = "(cd '" + dir + "' && '" + wj + "' test " + flag + " > '" + log + "' 2>&1); echo \"exit=$?\"; cat '" + log + "'"
-    match process.run_with_output("sh", ["-c", cmd]) {
+    match process.run_with_args("sh", ["-c", cmd]) {
         Ok(o) => {
             let tag = if strings.starts_with(o.stdout, "exit=0\n") { "PASS" } else { "FAIL" }
             dir + "\t" + mode + "\t" + tag + "\t" + last_result(o.stdout)

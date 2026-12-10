@@ -73,7 +73,7 @@ fn text_matches(terms: Vec<Term>, text: string) -> bool {
 }
 
 fn tracked_files() -> Vec<string> {
-    match process.run_with_output("git", ["ls-files"]) {
+    match process.run_with_args("git", ["ls-files"]) {
         Ok(o) => strings.split_lines(o.stdout),
         Err(e) => {
             println("git ls-files failed: " + e)

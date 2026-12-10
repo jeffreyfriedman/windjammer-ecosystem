@@ -501,31 +501,41 @@ fn render(s: Scan) -> string {
     out
 }
 
-fn check_gaps(s: Scan) -> int {
-    let ledger = read_ledger()
-    let mut failures = 0
+// The ledger problems for a scan, one message per problem. Pure: the caller decides whether to print them.
+fn gap_problems(s: Scan, ledger: HashMap<string, int>) -> Vec<string> {
+    let mut problems: Vec<string> = Vec::new()
     for id in gap_ids_sorted(s) {
         let have = s.gap_ids.get(id) ?? 0
         match ledger.get(id) {
             Some(max) => {
                 if have > max {
-                    println("gap ledger: `${id}` has ${have} marked sites, the ledger allows ${max}; the ledger only shrinks")
-                    failures = failures + 1
+                    problems.push("gap ledger: `${id}` has ${have} marked sites, the ledger allows ${max}; the ledger only shrinks")
                 }
             },
             None => {
-                println("gap ledger: `${id}` is marked in code but has no ledger entry")
-                failures = failures + 1
+                problems.push("gap ledger: `${id}` is marked in code but has no ledger entry")
             },
         }
     }
+    let mut stale: Vec<string> = Vec::new()
     for k in ledger.keys() {
         if !s.gap_ids.contains_key(k) {
-            println("gap ledger: `${k}` is in the ledger but no code marks it; remove the entry")
-            failures = failures + 1
+            stale.push(k)
         }
     }
-    failures
+    stale.sort()
+    for k in stale {
+        problems.push("gap ledger: `${k}` is in the ledger but no code marks it; remove the entry")
+    }
+    problems
+}
+
+fn check_gaps(s: Scan) -> int {
+    let problems = gap_problems(s, read_ledger())
+    for p in problems {
+        println(p)
+    }
+    problems.len()
 }
 
 fn self_test() -> int {
@@ -599,11 +609,25 @@ fn self_test() -> int {
         println("self-test FAIL: a wj-gap comment was counted as a workaround comment")
         failures = failures + 1
     }
-    // The ledger gate fires on a marker missing from the ledger.
+    // The ledger gate fires on a marker missing from the ledger, on a count above the ledger, and on an entry
+    // nothing marks. The planted scan and ledger are in memory: the self-test never reads or prints the real ledger.
     let mut s = new_scan()
     s.gap_ids.insert("planted-gap-id", 1)
-    if check_gaps(s) == 0 {
-        println("self-test FAIL: an unledgered gap marker passed the gate")
+    s.gap_ids.insert("planted-over", 3)
+    let mut ledger: HashMap<string, int> = HashMap::new()
+    ledger.insert("planted-over", 2)
+    ledger.insert("planted-unmarked", 1)
+    let problems = gap_problems(s, ledger)
+    if problems.len() != 3 {
+        println("self-test FAIL: the ledger gate reported ${problems.len()} problems for 3 planted ones: ${problems}")
+        failures = failures + 1
+    }
+    let mut ok_ledger: HashMap<string, int> = HashMap::new()
+    ok_ledger.insert("planted-gap-id", 1)
+    let mut ok_scan = new_scan()
+    ok_scan.gap_ids.insert("planted-gap-id", 1)
+    if gap_problems(ok_scan, ok_ledger).len() != 0 {
+        println("self-test FAIL: a ledgered gap marker was reported")
         failures = failures + 1
     }
     failures

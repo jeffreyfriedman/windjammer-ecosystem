@@ -16,6 +16,6 @@ lto = true
 # Snapshots live under the project's tests/snapshots directory; WJ_UPDATE_SNAPSHOTS=1 rewrites them.
 # The package's own tests use a scratch directory under /tmp.
 [capabilities]
-env.read = ["WJ_UPDATE_SNAPSHOTS"]
+env.read = ["WJ_UPDATE_SNAPSHOTS", "TMPDIR"]
 fs.read = ["./tests/snapshots/**", "/tmp/**"]
 fs.write = ["./tests/snapshots/**", "/tmp/**"]

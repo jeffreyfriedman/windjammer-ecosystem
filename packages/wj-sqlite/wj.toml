@@ -16,5 +16,6 @@ lto = true
 # The reader works on bytes. `read_file` needs fs.read for the database path; the tests build databases in a scratch
 # directory under /tmp with std::db and read them back.
 [capabilities]
+env.read = ["TMPDIR"]
 fs.read = ["./**", "/tmp/**"]
 fs.write = ["/tmp/**"]

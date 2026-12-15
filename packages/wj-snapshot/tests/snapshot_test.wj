@@ -92,7 +92,7 @@ fn test_normalize_and_redact() {
 }
 
 fn scratch(name: string) -> string {
-    let dir = "${env::temp_dir()}/wj-snapshot-tests/${name}"
+    let dir = "${env::get_or("TMPDIR", "/tmp")}/wj-snapshot-tests/${name}"
     let _ = fs.remove_dir_all(dir)
     let _ = fs.create_dir_all(dir)
     dir

@@ -16,6 +16,7 @@ opt-level = 3
 lto = true
 
 [capabilities]
+env.read = ["TMPDIR"]
 # tests write scratch files under the system temp directory
 fs.read = ["./**", "/tmp/**"]
 fs.write = ["./**", "/tmp/**"]

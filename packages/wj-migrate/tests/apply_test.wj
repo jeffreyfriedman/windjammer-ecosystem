@@ -30,7 +30,7 @@ fn test_migrations_from_filenames_rejects_bad_name() {
 }
 
 fn test_apply_in_memory_applies_migrations() {
-    let root = "${env::temp_dir()}/wj-migrate-apply-memory"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-migrate-apply-memory"
     match setup_two_migration_dir(root) {
         Ok(_) => {},
         Err(e) => {
@@ -51,7 +51,7 @@ fn test_apply_in_memory_applies_migrations() {
 }
 
 fn test_apply_report_versions_leave_none_pending() {
-    let root = "${env::temp_dir()}/wj-migrate-report-pending"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-migrate-report-pending"
     match setup_two_migration_dir(root) {
         Ok(_) => {},
         Err(e) => {
@@ -79,7 +79,7 @@ fn test_apply_report_versions_leave_none_pending() {
 }
 
 fn test_apply_url_rejects_empty_dir() {
-    let root = "${env::temp_dir()}/wj-migrate-apply-empty"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-migrate-apply-empty"
     match fs.remove_dir_all(root) {
         Ok(_) => {},
         Err(_) => {},

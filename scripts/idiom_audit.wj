@@ -313,7 +313,7 @@ fn package_of(path: string) -> string {
 
 fn source_files() -> Vec<string> {
     let mut files: Vec<string> = Vec::new()
-    match process.run_with_output("git", ["ls-files", "packages", "apps"]) {
+    match process.run_with_args("git", ["ls-files", "packages", "apps"]) {
         Ok(o) => {
             for f in strings.split_lines(o.stdout) {
                 if strings.ends_with(f, ".wj") {

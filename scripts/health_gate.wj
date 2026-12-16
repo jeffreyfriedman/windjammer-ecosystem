@@ -424,8 +424,8 @@ fn failed_dependency(rows: Vec<Row>, dir: string, dirs: Vec<string>, mode: strin
 }
 
 fn run_jobs(wj: string, outdir: string, dirs: Vec<string>, modes: Vec<string>, timeout: int, jobs: int, slot: string) -> Vec<Row> {
-    let _ = process.run("mkdir -p " + sh_quote(outdir + "/jobs"))
-    let _ = process.run("rm -f " + sh_quote(outdir) + "/jobs/*.sh")
+    let _ = process.run_with_args("sh", ["-c", "mkdir -p " + sh_quote(outdir + "/jobs")])
+    let _ = process.run_with_args("sh", ["-c", "rm -f " + sh_quote(outdir) + "/jobs/*.sh"])
     let mut rows: Vec<Row> = Vec::new()
     for mode in modes {
         let mut n = 0
@@ -445,7 +445,7 @@ fn run_jobs(wj: string, outdir: string, dirs: Vec<string>, modes: Vec<string>, t
             if paths.len() > 0 {
                 let list = outdir + "/jobs/" + mode + "-wave" + wave_no.to_string() + ".list"
                 let _ = fs.write(list, strings.join(paths, "\n") + "\n")
-                let _ = process.run("xargs -n 1 -P " + jobs.to_string() + " sh < " + sh_quote(list))
+                let _ = process.run_with_args("sh", ["-c", "xargs -n 1 -P " + jobs.to_string() + " sh < " + sh_quote(list)])
             }
             for d in wave {
                 if find_row(rows, d, mode).is_none() {
@@ -492,9 +492,9 @@ fn env_int(key: string, default: int) -> int {
 
 fn discover() -> Vec<string> {
     let mut out: Vec<string> = Vec::new()
-    match process.run("ls -d apps/*/wj.toml packages/*/wj.toml 2>/dev/null") {
-        Ok(text) => {
-            for line in strings.split_lines(text) {
+    match process.run_with_args("sh", ["-c", "ls -d apps/*/wj.toml packages/*/wj.toml 2>/dev/null"]) {
+        Ok(o) => {
+            for line in strings.split_lines(o.stdout) {
                 let t = strings.trim(line)
                 if t.len() > 0 {
                     out.push(strings.replace(t, "/wj.toml", ""))
@@ -532,7 +532,7 @@ fn expect(label: string, ok: bool) -> int {
 
 fn write_planted(root: string, name: string, test_body: string) {
     let d = root + "/" + name
-    let _ = process.run("mkdir -p " + sh_quote(d + "/tests"))
+    let _ = process.run_with_args("sh", ["-c", "mkdir -p " + sh_quote(d + "/tests")])
     let _ = fs.write(d + "/wj.toml", "[package]\nname = \"" + name + "\"\nversion = \"0.1.0\"\nedition = \"2025\"\n\n[lib]\n\n[dependencies]\n\n[dev-dependencies]\n")
     let _ = fs.write(d + "/tests/planted_test.wj", "@test\nfn test_planted() {\n" + test_body + "\n}\n")
 }
@@ -573,8 +573,8 @@ fn self_test(wj: string, scratch: string) -> int {
 
     println("dependency order (fixture: one package, one app that depends on it by path)")
     let eco = scratch + "/eco"
-    let _ = process.run("rm -rf " + sh_quote(eco))
-    let _ = process.run("mkdir -p " + sh_quote(eco + "/packages/fixlib/src") + " " + sh_quote(eco + "/apps/fixapp/src"))
+    let _ = process.run_with_args("sh", ["-c", "rm -rf " + sh_quote(eco)])
+    let _ = process.run_with_args("sh", ["-c", "mkdir -p " + sh_quote(eco + "/packages/fixlib/src") + " " + sh_quote(eco + "/apps/fixapp/src")])
     let _ = fs.write(eco + "/packages/fixlib/wj.toml", "[package]\nname = \"fixlib\"\nversion = \"0.1.0\"\nedition = \"2025\"\n\n[lib]\n\n[dependencies]\n")
     let _ = fs.write(eco + "/apps/fixapp/wj.toml", "[package]\nname = \"fixapp\"\nversion = \"0.1.0\"\nedition = \"2025\"\n\n[dependencies]\nfixlib = { path = \"../../packages/fixlib/build\" }\n")
     let lib_dir = eco + "/packages/fixlib"
@@ -596,11 +596,11 @@ fn self_test(wj: string, scratch: string) -> int {
     }
     bad = bad + expect("a blocked dependent is never reported as a failure or as drift of its own", mentions_app == 0)
     bad = bad + expect("the failed package is still reported", violations(blocked, none).len() >= 1)
-    let _ = process.run("rm -rf " + sh_quote(eco))
+    let _ = process.run_with_args("sh", ["-c", "rm -rf " + sh_quote(eco)])
 
     println("end-to-end (real wj runs on planted packages, interpreted)")
     let root = scratch + "/planted"
-    let _ = process.run("rm -rf " + sh_quote(root))
+    let _ = process.run_with_args("sh", ["-c", "rm -rf " + sh_quote(root)])
     write_planted(root, "plant-pass", "    assert(1 + 1 == 2)")
     write_planted(root, "plant-fail", "    assert(1 + 1 == 3)")
     write_planted(root, "plant-hang", "    let mut i = 0\n    while true {\n        i = i + 1\n    }")
@@ -610,7 +610,7 @@ fn self_test(wj: string, scratch: string) -> int {
     bad = bad + expect("planted failing package fails", status_of(rows, root, "plant-fail") == "fail")
     bad = bad + expect("planted hanging package times out", status_of(rows, root, "plant-hang") == "timeout")
     bad = bad + expect("the gate rejects the planted run", violations(rows, none).len() == 2)
-    let _ = process.run("rm -rf " + sh_quote(root))
+    let _ = process.run_with_args("sh", ["-c", "rm -rf " + sh_quote(root)])
     bad
 }
 

@@ -1,0 +1,202 @@
+use crate::build_bvh
+use crate::tri
+use crate::vec3
+use crate::Builder
+use crate::CpuBvh
+use crate::Tri
+use crate::DEFAULT_LEAF_SIZE
+use crate::LAYOUT_VERSION
+use crate::conformance::conformance_leaf_size
+use crate::conformance::conformance_tris
+use crate::conformance::ray_conformance
+use crate::conformance::spatial_conformance
+
+fn expect_ints(got: Vec<int>, want: Vec<int>, what: string) {
+    assert_eq(got.len(), want.len(), what)
+    let mut i = 0
+    while i < want.len() {
+        assert_eq(got[i], want[i], what)
+        i += 1
+    }
+}
+
+fn expect_floats(got: Vec<float>, want: Vec<float>, what: string) {
+    assert_eq(got.len(), want.len(), what)
+    let mut i = 0
+    while i < want.len() {
+        assert_eq(got[i], want[i], what)
+        i += 1
+    }
+}
+
+// A degenerate triangle (two corners equal) is enough for build tests: only boxes and centroids matter.
+// Its centroid is (2x+1, 2y+1, 2z+1) / 3, the same shape on every axis, so extents tie exactly.
+fn dot_tri(x: float, y: float, z: float) -> Tri {
+    tri(vec3(x, y, z), vec3(x + 1.0, y + 1.0, z + 1.0), vec3(x, y, z))
+}
+
+// The golden scene: four unit triangles along x at 0, 2, 4, 6, listed out of order (ids 0..3 are the
+// triangles at x = 4, 0, 6, 2).
+fn golden_tris() -> Vec<Tri> {
+    let mut v: Vec<Tri> = []
+    v.push(tri(vec3(4.0, 0.0, 0.0), vec3(5.0, 0.0, 0.0), vec3(4.0, 1.0, 0.0)))
+    v.push(tri(vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)))
+    v.push(tri(vec3(6.0, 0.0, 0.0), vec3(7.0, 0.0, 0.0), vec3(6.0, 1.0, 0.0)))
+    v.push(tri(vec3(2.0, 0.0, 0.0), vec3(3.0, 0.0, 0.0), vec3(2.0, 1.0, 0.0)))
+    v
+}
+
+fn four_dots(a: Vec<float>) -> Vec<Tri> {
+    // a holds x, y, z for ids 0..3 in order, twelve numbers.
+    let mut v: Vec<Tri> = []
+    let mut i = 0
+    while i < 4 {
+        v.push(dot_tri(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]))
+        i += 1
+    }
+    v
+}
+
+@test
+fn test_layout_version_and_defaults() {
+    assert_eq(LAYOUT_VERSION, 1, "layout version")
+    assert_eq(DEFAULT_LEAF_SIZE, 4, "default leaf size")
+    let b = build_bvh(golden_tris(), Builder::Midpoint, 1)
+    assert_eq(b.layout_version(), LAYOUT_VERSION, "bvh reports the version")
+}
+
+@test
+fn test_golden_midpoint_node_array() {
+    let b = build_bvh(golden_tris(), Builder::Midpoint, 1)
+    assert_eq(b.node_count(), 7, "node count")
+    // left, right, start, count per node.
+    expect_ints(b.node_ints(), [
+        1, 4, 0, 0,
+        2, 3, 0, 0,
+        -1, -1, 0, 1,
+        -1, -1, 1, 1,
+        5, 6, 2, 0,
+        -1, -1, 2, 1,
+        -1, -1, 3, 1,
+    ], "node ints")
+    // bmin.xyz, bmax.xyz per node.
+    expect_floats(b.node_bounds(), [
+        0.0, 0.0, 0.0, 7.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 3.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
+        2.0, 0.0, 0.0, 3.0, 1.0, 0.0,
+        4.0, 0.0, 0.0, 7.0, 1.0, 0.0,
+        4.0, 0.0, 0.0, 5.0, 1.0, 0.0,
+        6.0, 0.0, 0.0, 7.0, 1.0, 0.0,
+    ], "node bounds")
+    expect_ints(b.prim_indices, [1, 3, 0, 2], "primitive order")
+    assert(b.validate(), "golden layout validates")
+}
+
+@test
+fn test_split_rule_y_axis_when_y_is_longest() {
+    // ids 0..3 at y = 6, 0, 4, 2 (x and z fixed): the y split sends low y left.
+    let b = build_bvh(four_dots([0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 2.0, 0.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [1, 3, 2, 0], "y split orders by y")
+}
+
+@test
+fn test_split_rule_x_wins_a_tie_with_y() {
+    // (x, y) of ids 0..3: (0,6) (6,0) (2,4) (4,2). x and y extents tie, so the split is on x.
+    let b = build_bvh(four_dots([0.0, 6.0, 0.0, 6.0, 0.0, 0.0, 2.0, 4.0, 0.0, 4.0, 2.0, 0.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [0, 2, 3, 1], "x on an x/y tie")
+}
+
+@test
+fn test_split_rule_y_wins_a_tie_with_z() {
+    // (y, z) of ids 0..3: (0,6) (6,0) (2,4) (4,2). y and z extents tie, so the split is on y.
+    let b = build_bvh(four_dots([0.0, 0.0, 6.0, 0.0, 6.0, 0.0, 0.0, 2.0, 4.0, 0.0, 4.0, 2.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [0, 2, 3, 1], "y on a y/z tie")
+}
+
+@test
+fn test_split_rule_z_when_strictly_longest() {
+    // (y, z) of ids 0..3: (0,6) (2,0) (0,4) (2,2). z is strictly longest.
+    let b = build_bvh(four_dots([0.0, 0.0, 6.0, 0.0, 2.0, 0.0, 0.0, 0.0, 4.0, 0.0, 2.0, 2.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [1, 3, 2, 0], "z split orders by z")
+}
+
+@test
+fn test_split_rule_equal_centroids_cut_in_half_in_order() {
+    // Four identical primitives: no centroid is below the midpoint, so each range is cut in half and the
+    // order is untouched.
+    let b = build_bvh(four_dots([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [0, 1, 2, 3], "order kept")
+    expect_ints(b.node_ints(), [
+        1, 4, 0, 0,
+        2, 3, 0, 0,
+        -1, -1, 0, 1,
+        -1, -1, 1, 1,
+        5, 6, 2, 0,
+        -1, -1, 2, 1,
+        -1, -1, 3, 1,
+    ], "halves")
+}
+
+@test
+fn test_split_rule_leaf_size_makes_one_leaf() {
+    let b = build_bvh(golden_tris(), Builder::Midpoint, 4)
+    assert_eq(b.node_count(), 1, "one leaf")
+    expect_ints(b.node_ints(), [-1, -1, 0, 4], "leaf")
+    expect_ints(b.prim_indices, [0, 1, 2, 3], "no reorder in a single leaf")
+}
+
+@test
+fn test_empty_scene() {
+    let b = build_bvh([], Builder::Midpoint, 4)
+    assert_eq(b.node_count(), 0, "no nodes")
+    assert(b.validate(), "empty validates")
+}
+
+@test
+fn test_validate_both_builders_on_conformance_scene() {
+    let m = build_bvh(conformance_tris(), Builder::Midpoint, 1)
+    let s = build_bvh(conformance_tris(), Builder::BinnedSah, 1)
+    assert(m.validate(), "midpoint validates")
+    assert(s.validate(), "sah validates")
+    assert_eq(m.node_count(), 11, "binary tree over 6 leaves")
+    assert_eq(s.node_count(), 11, "binary tree over 6 leaves")
+}
+
+@test
+fn test_sah_is_deterministic() {
+    let a = build_bvh(conformance_tris(), Builder::BinnedSah, 1)
+    let b = build_bvh(conformance_tris(), Builder::BinnedSah, 1)
+    expect_ints(a.node_ints(), b.node_ints(), "same nodes")
+    expect_ints(a.prim_indices, b.prim_indices, "same order")
+}
+
+@test
+fn test_conformance_ray_midpoint() {
+    let b = build_bvh(conformance_tris(), Builder::Midpoint, conformance_leaf_size())
+    ray_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_ray_binned_sah() {
+    let b = build_bvh(conformance_tris(), Builder::BinnedSah, conformance_leaf_size())
+    ray_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_spatial_midpoint() {
+    let b = build_bvh(conformance_tris(), Builder::Midpoint, conformance_leaf_size())
+    spatial_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_spatial_binned_sah() {
+    let b = build_bvh(conformance_tris(), Builder::BinnedSah, conformance_leaf_size())
+    spatial_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_with_default_leaf_size() {
+    let b = build_bvh(conformance_tris(), Builder::Midpoint, DEFAULT_LEAF_SIZE)
+    ray_conformance(Box::new(b))
+}

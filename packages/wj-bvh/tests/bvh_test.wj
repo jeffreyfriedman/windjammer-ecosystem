@@ -1,0 +1,485 @@
+use crate::build_bvh
+use crate::tri
+use crate::vec3
+use crate::Builder
+use crate::CpuBvh
+use crate::Tri
+use crate::Vec3
+use crate::Hit
+use crate::Plane
+use crate::Ray
+use crate::RayQuery
+use crate::SpatialQuery
+use crate::plane
+use crate::new_ray_span
+use crate::ray_triangle
+use crate::DEFAULT_LEAF_SIZE
+use crate::LAYOUT_VERSION
+use crate::conformance::conformance_leaf_size
+use crate::conformance::conformance_tris
+use crate::conformance::ray_conformance
+use crate::conformance::spatial_conformance
+
+fn expect_ints(got: Vec<int>, want: Vec<int>, what: string) {
+    assert_eq(got.len(), want.len(), what)
+    let mut i = 0
+    while i < want.len() {
+        assert_eq(got[i], want[i], what)
+        i += 1
+    }
+}
+
+fn expect_floats(got: Vec<float>, want: Vec<float>, what: string) {
+    assert_eq(got.len(), want.len(), what)
+    let mut i = 0
+    while i < want.len() {
+        assert_eq(got[i], want[i], what)
+        i += 1
+    }
+}
+
+// A degenerate triangle (two corners equal) is enough for build tests: only boxes and centroids matter.
+// Its centroid is (2x+1, 2y+1, 2z+1) / 3, the same shape on every axis, so extents tie exactly.
+fn dot_tri(x: float, y: float, z: float) -> Tri {
+    tri(vec3(x, y, z), vec3(x + 1.0, y + 1.0, z + 1.0), vec3(x, y, z))
+}
+
+// The golden scene: four unit triangles along x at 0, 2, 4, 6, listed out of order (ids 0..3 are the
+// triangles at x = 4, 0, 6, 2).
+fn golden_tris() -> Vec<Tri> {
+    let mut v: Vec<Tri> = []
+    v.push(tri(vec3(4.0, 0.0, 0.0), vec3(5.0, 0.0, 0.0), vec3(4.0, 1.0, 0.0)))
+    v.push(tri(vec3(0.0, 0.0, 0.0), vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0)))
+    v.push(tri(vec3(6.0, 0.0, 0.0), vec3(7.0, 0.0, 0.0), vec3(6.0, 1.0, 0.0)))
+    v.push(tri(vec3(2.0, 0.0, 0.0), vec3(3.0, 0.0, 0.0), vec3(2.0, 1.0, 0.0)))
+    v
+}
+
+fn four_dots(a: Vec<float>) -> Vec<Tri> {
+    // a holds x, y, z for ids 0..3 in order, twelve numbers.
+    let mut v: Vec<Tri> = []
+    let mut i = 0
+    while i < 4 {
+        v.push(dot_tri(a[i * 3], a[i * 3 + 1], a[i * 3 + 2]))
+        i += 1
+    }
+    v
+}
+
+@test
+fn test_layout_version_and_defaults() {
+    assert_eq(LAYOUT_VERSION, 1, "layout version")
+    assert_eq(DEFAULT_LEAF_SIZE, 4, "default leaf size")
+    let b = build_bvh(golden_tris(), Builder::Midpoint, 1)
+    assert_eq(b.layout_version(), LAYOUT_VERSION, "bvh reports the version")
+}
+
+@test
+fn test_golden_midpoint_node_array() {
+    let b = build_bvh(golden_tris(), Builder::Midpoint, 1)
+    assert_eq(b.node_count(), 7, "node count")
+    // left, right, start, count per node.
+    expect_ints(b.node_ints(), [
+        1, 4, 0, 0,
+        2, 3, 0, 0,
+        -1, -1, 0, 1,
+        -1, -1, 1, 1,
+        5, 6, 2, 0,
+        -1, -1, 2, 1,
+        -1, -1, 3, 1,
+    ], "node ints")
+    // bmin.xyz, bmax.xyz per node.
+    expect_floats(b.node_bounds(), [
+        0.0, 0.0, 0.0, 7.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 3.0, 1.0, 0.0,
+        0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
+        2.0, 0.0, 0.0, 3.0, 1.0, 0.0,
+        4.0, 0.0, 0.0, 7.0, 1.0, 0.0,
+        4.0, 0.0, 0.0, 5.0, 1.0, 0.0,
+        6.0, 0.0, 0.0, 7.0, 1.0, 0.0,
+    ], "node bounds")
+    expect_ints(b.prim_indices, [1, 3, 0, 2], "primitive order")
+    assert(b.validate(), "golden layout validates")
+}
+
+@test
+fn test_split_rule_y_axis_when_y_is_longest() {
+    // ids 0..3 at y = 6, 0, 4, 2 (x and z fixed): the y split sends low y left.
+    let b = build_bvh(four_dots([0.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0, 4.0, 0.0, 0.0, 2.0, 0.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [1, 3, 2, 0], "y split orders by y")
+}
+
+@test
+fn test_split_rule_x_wins_a_tie_with_y() {
+    // (x, y) of ids 0..3: (0,6) (6,0) (2,4) (4,2). The x centroid values and the y centroid values are the
+    // same four floats, so the two extents are bit-for-bit equal and the split is on x. Leaf size 2 stops
+    // after the root split, so only the root's axis choice shows: x gives [0, 2, 1, 3], y would give
+    // [1, 3, 0, 2].
+    let b = build_bvh(four_dots([0.0, 6.0, 0.0, 6.0, 0.0, 0.0, 2.0, 4.0, 0.0, 4.0, 2.0, 0.0]), Builder::Midpoint, 2)
+    expect_ints(b.prim_indices, [0, 2, 1, 3], "x on an x/y tie")
+    expect_ints(b.node_ints(), [1, 2, 0, 0, -1, -1, 0, 2, -1, -1, 2, 2], "two leaves")
+}
+
+@test
+fn test_split_rule_y_wins_a_tie_with_z() {
+    // (y, z) of ids 0..3: (0,6) (6,0) (2,4) (4,2), x fixed. The y and z centroid values are the same four
+    // floats, so the extents are bit-for-bit equal and the split is on y (x has extent 0). Leaf size 2: y
+    // gives [0, 2, 1, 3], z would give [1, 3, 0, 2].
+    let b = build_bvh(four_dots([0.0, 0.0, 6.0, 0.0, 6.0, 0.0, 0.0, 2.0, 4.0, 0.0, 4.0, 2.0]), Builder::Midpoint, 2)
+    expect_ints(b.prim_indices, [0, 2, 1, 3], "y on a y/z tie")
+    expect_ints(b.node_ints(), [1, 2, 0, 0, -1, -1, 0, 2, -1, -1, 2, 2], "two leaves")
+}
+
+@test
+fn test_split_rule_z_when_strictly_longest() {
+    // (y, z) of ids 0..3: (0,6) (2,0) (0,4) (2,2). z is strictly longest.
+    let b = build_bvh(four_dots([0.0, 0.0, 6.0, 0.0, 2.0, 0.0, 0.0, 0.0, 4.0, 0.0, 2.0, 2.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [1, 3, 2, 0], "z split orders by z")
+}
+
+@test
+fn test_split_rule_equal_centroids_cut_in_half_in_order() {
+    // Four identical primitives: no centroid is below the midpoint, so each range is cut in half and the
+    // order is untouched.
+    let b = build_bvh(four_dots([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]), Builder::Midpoint, 1)
+    expect_ints(b.prim_indices, [0, 1, 2, 3], "order kept")
+    expect_ints(b.node_ints(), [
+        1, 4, 0, 0,
+        2, 3, 0, 0,
+        -1, -1, 0, 1,
+        -1, -1, 1, 1,
+        5, 6, 2, 0,
+        -1, -1, 2, 1,
+        -1, -1, 3, 1,
+    ], "halves")
+}
+
+@test
+fn test_split_rule_leaf_size_makes_one_leaf() {
+    let b = build_bvh(golden_tris(), Builder::Midpoint, 4)
+    assert_eq(b.node_count(), 1, "one leaf")
+    expect_ints(b.node_ints(), [-1, -1, 0, 4], "leaf")
+    expect_ints(b.prim_indices, [0, 1, 2, 3], "no reorder in a single leaf")
+}
+
+@test
+fn test_empty_scene() {
+    let b = build_bvh([], Builder::Midpoint, 4)
+    assert_eq(b.node_count(), 0, "no nodes")
+    assert(b.validate(), "empty validates")
+}
+
+@test
+fn test_validate_both_builders_on_conformance_scene() {
+    let m = build_bvh(conformance_tris(), Builder::Midpoint, 1)
+    let s = build_bvh(conformance_tris(), Builder::BinnedSah, 1)
+    assert(m.validate(), "midpoint validates")
+    assert(s.validate(), "sah validates")
+    assert_eq(m.node_count(), 11, "binary tree over 6 leaves")
+    assert_eq(s.node_count(), 11, "binary tree over 6 leaves")
+}
+
+@test
+fn test_sah_is_deterministic() {
+    let a = build_bvh(conformance_tris(), Builder::BinnedSah, 1)
+    let b = build_bvh(conformance_tris(), Builder::BinnedSah, 1)
+    expect_ints(a.node_ints(), b.node_ints(), "same nodes")
+    expect_ints(a.prim_indices, b.prim_indices, "same order")
+}
+
+@test
+fn test_conformance_ray_midpoint() {
+    let b = build_bvh(conformance_tris(), Builder::Midpoint, conformance_leaf_size())
+    ray_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_ray_binned_sah() {
+    let b = build_bvh(conformance_tris(), Builder::BinnedSah, conformance_leaf_size())
+    ray_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_spatial_midpoint() {
+    let b = build_bvh(conformance_tris(), Builder::Midpoint, conformance_leaf_size())
+    spatial_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_spatial_binned_sah() {
+    let b = build_bvh(conformance_tris(), Builder::BinnedSah, conformance_leaf_size())
+    spatial_conformance(Box::new(b))
+}
+
+@test
+fn test_conformance_with_default_leaf_size() {
+    let b = build_bvh(conformance_tris(), Builder::Midpoint, DEFAULT_LEAF_SIZE)
+    ray_conformance(Box::new(b))
+}
+
+// ---- Brute-force cross-check -------------------------------------------------------------------------
+// A fixed-seed LCG makes the scene, rays, boxes, spheres, points and planes. Each BVH answer is compared
+// with a linear scan written here (sharing only the ray-triangle arithmetic), including the lowest-id rule
+// on equal t and on equal distance. Every tenth triangle repeats an earlier one so exact ties happen.
+
+struct Lcg {
+    s: int,
+}
+
+impl Lcg {
+    // Uniform in [0, 1).
+    fn next_unit(self) -> float {
+        self.s = (self.s * 1103515245 + 12345) % 2147483648
+        (self.s as float) / 2147483648.0
+    }
+
+    fn range(self, lo: float, hi: float) -> float {
+        lo + self.next_unit() * (hi - lo)
+    }
+}
+
+fn ref_min(a: float, b: float) -> float {
+    if a < b { a } else { b }
+}
+
+fn ref_max(a: float, b: float) -> float {
+    if a > b { a } else { b }
+}
+
+fn random_vec(g: Lcg, lo: float, hi: float) -> Vec3 {
+    let x = g.range(lo, hi)
+    let y = g.range(lo, hi)
+    let z = g.range(lo, hi)
+    vec3(x, y, z)
+}
+
+fn random_scene(g: Lcg, n: int) -> Vec<Tri> {
+    let mut v: Vec<Tri> = []
+    let mut i = 0
+    while i < n {
+        if i % 10 == 9 {
+            v.push(v[i - 5])
+        } else {
+            let c = random_vec(g, 0.0, 10.0)
+            let a = random_vec(g, -1.0, 1.0)
+            let b = random_vec(g, -1.0, 1.0)
+            let d = random_vec(g, -1.0, 1.0)
+            v.push(tri(
+                vec3(c.x + a.x, c.y + a.y, c.z + a.z),
+                vec3(c.x + b.x, c.y + b.y, c.z + b.z),
+                vec3(c.x + d.x, c.y + d.y, c.z + d.z),
+            ))
+        }
+        i += 1
+    }
+    v
+}
+
+fn ref_bmin(t: Tri) -> Vec3 {
+    vec3(
+        ref_min(t.v0.x, ref_min(t.v1.x, t.v2.x)),
+        ref_min(t.v0.y, ref_min(t.v1.y, t.v2.y)),
+        ref_min(t.v0.z, ref_min(t.v1.z, t.v2.z)),
+    )
+}
+
+fn ref_bmax(t: Tri) -> Vec3 {
+    vec3(
+        ref_max(t.v0.x, ref_max(t.v1.x, t.v2.x)),
+        ref_max(t.v0.y, ref_max(t.v1.y, t.v2.y)),
+        ref_max(t.v0.z, ref_max(t.v1.z, t.v2.z)),
+    )
+}
+
+fn ref_overlap(t: Tri, qmin: Vec3, qmax: Vec3) -> bool {
+    let lo = ref_bmin(t)
+    let hi = ref_bmax(t)
+    lo.x <= qmax.x && hi.x >= qmin.x && lo.y <= qmax.y && hi.y >= qmin.y && lo.z <= qmax.z && hi.z >= qmin.z
+}
+
+fn ref_dist_sq(t: Tri, p: Vec3) -> float {
+    let lo = ref_bmin(t)
+    let hi = ref_bmax(t)
+    let dx = ref_max(ref_max(lo.x - p.x, 0.0), p.x - hi.x)
+    let dy = ref_max(ref_max(lo.y - p.y, 0.0), p.y - hi.y)
+    let dz = ref_max(ref_max(lo.z - p.z, 0.0), p.z - hi.z)
+    dx * dx + dy * dy + dz * dz
+}
+
+fn ref_outside(t: Tri, planes: Vec<Plane>) -> bool {
+    let lo = ref_bmin(t)
+    let hi = ref_bmax(t)
+    let mut i = 0
+    while i < planes.len() {
+        let pl = planes[i]
+        let px = if pl.nx >= 0.0 { hi.x } else { lo.x }
+        let py = if pl.ny >= 0.0 { hi.y } else { lo.y }
+        let pz = if pl.nz >= 0.0 { hi.z } else { lo.z }
+        if pl.nx * px + pl.ny * py + pl.nz * pz + pl.d < 0.0 {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+// Linear scan: ids in ascending order, a strictly smaller t replaces, so the lowest id wins a tie.
+fn ref_closest(tris: Vec<Tri>, r: Ray) -> Hit {
+    let mut best_t = r.t_max
+    let mut best_id = -1
+    let mut i = 0
+    while i < tris.len() {
+        let t = tris[i]
+        let res = ray_triangle(t.v0, t.v1, t.v2, r.orig, r.dir, r.t_min)
+        if res.0 > 0.0 && res.0 <= r.t_max {
+            if best_id < 0 || res.0 < best_t {
+                best_t = res.0
+                best_id = i as int
+            }
+        }
+        i += 1
+    }
+    Hit { id: best_id, t: best_t, u: 0.0, v: 0.0 }
+}
+
+fn check_rays(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
+    let mut i = 0
+    let mut hits = 0
+    while i < n {
+        let orig = random_vec(g, -2.0, 12.0)
+        // Aim at a point on a random triangle so a good share of the rays hit something.
+        let k = (g.range(0.0, tris.len() as float)) as int
+        let aim = tris[k].v0
+        let jit = random_vec(g, -0.5, 0.5)
+        let dir = vec3(aim.x + jit.x - orig.x, aim.y + jit.y - orig.y, aim.z + jit.z - orig.z)
+        let limit = if i % 3 == 0 { 6.0 } else { 1000000.0 }
+        let r = new_ray_span(orig, dir, 0.0, limit)
+        let want = ref_closest(tris, r)
+        let got = b.closest_hit(r)
+        assert_eq(got.id, want.id, "closest id")
+        if want.id >= 0 {
+            assert_eq(got.t, want.t, "closest t")
+            hits += 1
+        }
+        assert_eq(b.any_hit(r), want.id >= 0, "any hit")
+        i += 1
+    }
+    assert(hits > n / 4, "the rays hit often enough to mean something")
+}
+
+fn check_boxes(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
+    let mut i = 0
+    while i < n {
+        let c = random_vec(g, 0.0, 10.0)
+        let h = random_vec(g, 0.2, 2.5)
+        let qmin = vec3(c.x - h.x, c.y - h.y, c.z - h.z)
+        let qmax = vec3(c.x + h.x, c.y + h.y, c.z + h.z)
+        let mut want: Vec<int> = []
+        let mut k = 0
+        while k < tris.len() {
+            if ref_overlap(tris[k], qmin, qmax) {
+                want.push(k as int)
+            }
+            k += 1
+        }
+        expect_ints(b.aabb(qmin, qmax), want, "aabb vs scan")
+        i += 1
+    }
+}
+
+fn check_spheres(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
+    let mut i = 0
+    while i < n {
+        let c = random_vec(g, -1.0, 11.0)
+        let rad = g.range(0.2, 3.0)
+        let mut want: Vec<int> = []
+        let mut k = 0
+        while k < tris.len() {
+            if ref_dist_sq(tris[k], c) <= rad * rad {
+                want.push(k as int)
+            }
+            k += 1
+        }
+        expect_ints(b.sphere(c, rad), want, "sphere vs scan")
+        i += 1
+    }
+}
+
+fn check_nearest(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
+    let mut i = 0
+    while i < n {
+        let p = random_vec(g, -2.0, 12.0)
+        let mut best_id = -1
+        let mut best_d = 0.0
+        let mut k = 0
+        while k < tris.len() {
+            let d = ref_dist_sq(tris[k], p)
+            if best_id < 0 || d < best_d {
+                best_d = d
+                best_id = k as int
+            }
+            k += 1
+        }
+        let got = b.nearest(p)
+        assert_eq(got.id, best_id, "nearest id")
+        assert_eq(got.dist_sq, best_d, "nearest distance")
+        i += 1
+    }
+}
+
+fn check_frusta(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
+    let mut i = 0
+    while i < n {
+        let mut planes: Vec<Plane> = []
+        let mut j = 0
+        while j < 3 {
+            let nv = random_vec(g, -1.0, 1.0)
+            let c = random_vec(g, 2.0, 8.0)
+            // Plane through c with normal nv: n . (p - c) >= 0.
+            planes.push(plane(nv.x, nv.y, nv.z, 0.0 - (nv.x * c.x + nv.y * c.y + nv.z * c.z)))
+            j += 1
+        }
+        let mut want: Vec<int> = []
+        let mut k = 0
+        while k < tris.len() {
+            if !ref_outside(tris[k], planes) {
+                want.push(k as int)
+            }
+            k += 1
+        }
+        expect_ints(b.frustum(planes), want, "frustum vs scan")
+        i += 1
+    }
+}
+
+fn cross_check(builder: Builder, leaf_size: int) {
+    let mut g = Lcg { s: 20261221 }
+    let tris = random_scene(g, 150)
+    let b = build_bvh(tris, builder, leaf_size)
+    assert(b.validate(), "random scene validates")
+    check_rays(b, tris, g, 60)
+    check_boxes(b, tris, g, 25)
+    check_spheres(b, tris, g, 25)
+    check_nearest(b, tris, g, 40)
+    check_frusta(b, tris, g, 25)
+}
+
+@test
+fn test_bruteforce_midpoint_leaf_1() {
+    cross_check(Builder::Midpoint, 1)
+}
+
+@test
+fn test_bruteforce_midpoint_leaf_4() {
+    cross_check(Builder::Midpoint, 4)
+}
+
+@test
+fn test_bruteforce_binned_sah_leaf_1() {
+    cross_check(Builder::BinnedSah, 1)
+}
+
+@test
+fn test_bruteforce_binned_sah_leaf_4() {
+    cross_check(Builder::BinnedSah, 4)
+}

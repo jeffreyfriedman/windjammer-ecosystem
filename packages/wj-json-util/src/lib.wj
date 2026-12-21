@@ -329,8 +329,7 @@ fn walk_path(root: Value, path: string) -> Value? {
 fn child_at(value: Value, segment: string) -> Value? {
     match parse_nonneg_int(segment) {
         Some(index) => {
-            let idx: usize = index as usize // wj-gap: int-index-cast
-            json.get_index(value, idx)
+            json.get_index(value, index)
         },
         None => json.get(value, segment),
     }

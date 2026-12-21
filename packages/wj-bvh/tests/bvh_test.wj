@@ -8,6 +8,8 @@ use crate::Vec3
 use crate::Hit
 use crate::Plane
 use crate::Ray
+use crate::RayQuery
+use crate::SpatialQuery
 use crate::plane
 use crate::new_ray_span
 use crate::ray_triangle

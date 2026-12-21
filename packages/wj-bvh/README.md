@@ -37,7 +37,7 @@ Versioning: `LAYOUT_VERSION` changes whenever a field, the node order, or the me
 
 ## Ports
 
-`RayQuery`: `closest_hit(ray)`, `any_hit(ray)`, `closest_hit_batch(rays)`, `any_hit_batch(rays)`. A ray has `orig`, `dir`, `t_min`, `t_max`; a hit counts when `t_min < t <= t_max`. `new_ray(orig, dir)` has no limits. A miss has `id` -1.
+`RayQuery`: `closest_hit(ray)`, `any_hit(ray)`, `closest_hit_batch(rays)`, `any_hit_batch(rays)`. A ray has `orig`, `dir`, `t_min`, `t_max`; a hit counts when `max(t_min, 0) < t <= t_max` (a hit at `t <= 0` never counts, so a negative `t_min` behaves as 0). `new_ray(orig, dir)` has no limits. A miss has `id` -1. NaN in any input (vertices, rays, boxes, planes) is unsupported: the result is unspecified and `validate()` may be false.
 
 `SpatialQuery`, over the primitives' bounding boxes (closed boxes, touching counts): `aabb(bmin, bmax)`, `sphere(center, radius)`, `nearest(point)` (distance to the box, 0 inside), `frustum(planes)` (a primitive stays unless its box is entirely outside a plane; a point is inside a plane when `n . p + d >= 0`). Id lists come back ascending.
 

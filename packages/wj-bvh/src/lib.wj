@@ -15,7 +15,7 @@ pub const LAYOUT_VERSION: int = 1
 /// Leaf size the builders use unless the caller asks for another.
 pub const DEFAULT_LEAF_SIZE: int = 4
 
-/// Stand-in for "no limit" on a ray (metres or whatever unit the scene uses).
+/// Stand-in for "no limit" on a ray (meters or whatever unit the scene uses).
 pub const FAR: float = 1e30
 
 // Determinants smaller in magnitude than this count as a ray parallel to the triangle.
@@ -49,7 +49,8 @@ pub enum Builder {
     BinnedSah,
 }
 
-/// A ray. A hit counts when `t_min < t <= t_max` along `dir`.
+/// A ray. A hit counts when `max(t_min, 0) < t <= t_max` along `dir`: a hit at `t <= 0` never counts, so a
+/// negative `t_min` behaves as 0. NaN in any input (vertices, origin, direction, limits) is unsupported.
 pub struct Ray {
     pub orig: Vec3,
     pub dir: Vec3,
@@ -220,15 +221,21 @@ fn cross3(a: Vec3, b: Vec3) -> Vec3 {
 
 // Moller-Trumbore. Returns (t, u, v); t is -1 on a miss. `t_min` is exclusive.
 fn intersect_tri(orig: Vec3, dir: Vec3, p: Prim, t_min: float) -> (float, float, float) {
-    let e1 = sub3(p.v1, p.v0)
-    let e2 = sub3(p.v2, p.v0)
+    ray_triangle(p.v0, p.v1, p.v2, orig, dir, t_min)
+}
+
+/// The ray-triangle test the BVH uses (Moller-Trumbore), public so a reference scan can share it.
+/// Returns (t, u, v); t is -1 on a miss. `t_min` is exclusive.
+pub fn ray_triangle(v0: Vec3, v1: Vec3, v2: Vec3, orig: Vec3, dir: Vec3, t_min: float) -> (float, float, float) {
+    let e1 = sub3(v1, v0)
+    let e2 = sub3(v2, v0)
     let h = cross3(dir, e2)
     let a = dot3(e1, h)
     if a > 0.0 - DET_EPS && a < DET_EPS {
         return (-1.0, 0.0, 0.0)
     }
     let f = 1.0 / a
-    let s = sub3(orig, p.v0)
+    let s = sub3(orig, v0)
     let u = f * dot3(s, h)
     if u < 0.0 || u > 1.0 {
         return (-1.0, 0.0, 0.0)

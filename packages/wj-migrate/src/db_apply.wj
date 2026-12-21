@@ -22,6 +22,10 @@ pub struct ApplyReport {
 }
 
 /// Connect, ensure bookkeeping table, apply pending SQL from `migrations_dir`.
+///
+/// `migrations_dir` is operator configuration and must never come from a
+/// request or other untrusted input: its SQL files run verbatim (see
+/// `run_migration_script`), and no WJ0173 check covers this path.
 pub fn apply_url(url: string, migrations_dir: string) -> Result<ApplyReport, string> {
     match db.connect(url) {
         Ok(conn) => apply_conn(conn, migrations_dir),
@@ -97,7 +101,7 @@ fn apply_conn(conn: db::Connection, migrations_dir: string) -> Result<ApplyRepor
         }
         let m = item.migration
         let path = item.path
-        match run_migration_file(conn, path) {
+        match run_migration_script(conn, path) {
             Ok(_) => {},
             Err(e) => return Err(e),
         }
@@ -117,10 +121,11 @@ fn apply_conn(conn: db::Connection, migrations_dir: string) -> Result<ApplyRepor
     })
 }
 
-/// Read one migration file from the migrations directory and execute it. This is the module's deliberate trust boundary:
-/// the files are the application's own schema code, found by `discover_migration_paths`, so their text is trusted SQL.
-/// wj-taint: trusted(migration files are the application's own schema code)
-fn run_migration_file(conn: db::Connection, path: string) -> Result<(), string> {
+/// Runs one migration file's SQL verbatim: a migration file is code the
+/// operator wrote and pointed the runner at, not data from a user, and a
+/// migration is DDL/DML text that cannot be expressed with placeholders.
+/// wj-taint: trusted(migration scripts are operator-authored code selected by migrations_dir, which is operator configuration and must never come from a request or other untrusted input)
+fn run_migration_script(conn: db::Connection, path: string) -> Result<(), string> {
     let sql_body = match fs.read_to_string(path) {
         Ok(text) => text,
         Err(e) => return Err(e),

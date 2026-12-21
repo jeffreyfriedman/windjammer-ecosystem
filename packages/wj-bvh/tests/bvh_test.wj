@@ -226,12 +226,12 @@ struct Lcg {
 
 impl Lcg {
     // Uniform in [0, 1).
-    fn next_unit(&mut self) -> float {
+    fn next_unit(self) -> float {
         self.s = (self.s * 1103515245 + 12345) % 2147483648
         (self.s as float) / 2147483648.0
     }
 
-    fn range(&mut self, lo: float, hi: float) -> float {
+    fn range(self, lo: float, hi: float) -> float {
         lo + self.next_unit() * (hi - lo)
     }
 }
@@ -244,19 +244,19 @@ fn ref_max(a: float, b: float) -> float {
     if a > b { a } else { b }
 }
 
-fn random_vec(g: &mut Lcg, lo: float, hi: float) -> Vec3 {
+fn random_vec(g: Lcg, lo: float, hi: float) -> Vec3 {
     let x = g.range(lo, hi)
     let y = g.range(lo, hi)
     let z = g.range(lo, hi)
     vec3(x, y, z)
 }
 
-fn random_scene(g: &mut Lcg, n: int) -> Vec<Tri> {
+fn random_scene(g: Lcg, n: int) -> Vec<Tri> {
     let mut v: Vec<Tri> = []
     let mut i = 0
     while i < n {
         if i % 10 == 9 {
-            v.push(v[(i - 5) as usize])
+            v.push(v[i - 5])
         } else {
             let c = random_vec(g, 0.0, 10.0)
             let a = random_vec(g, -1.0, 1.0)
@@ -340,7 +340,7 @@ fn ref_closest(tris: Vec<Tri>, r: Ray) -> Hit {
     Hit { id: best_id, t: best_t, u: 0.0, v: 0.0 }
 }
 
-fn check_rays(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
+fn check_rays(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
     let mut i = 0
     let mut hits = 0
     while i < n {
@@ -365,7 +365,7 @@ fn check_rays(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
     assert(hits > n / 4, "the rays hit often enough to mean something")
 }
 
-fn check_boxes(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
+fn check_boxes(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
     let mut i = 0
     while i < n {
         let c = random_vec(g, 0.0, 10.0)
@@ -385,7 +385,7 @@ fn check_boxes(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
     }
 }
 
-fn check_spheres(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
+fn check_spheres(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
     let mut i = 0
     while i < n {
         let c = random_vec(g, -1.0, 11.0)
@@ -403,7 +403,7 @@ fn check_spheres(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
     }
 }
 
-fn check_nearest(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
+fn check_nearest(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
     let mut i = 0
     while i < n {
         let p = random_vec(g, -2.0, 12.0)
@@ -425,7 +425,7 @@ fn check_nearest(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
     }
 }
 
-fn check_frusta(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
+fn check_frusta(b: CpuBvh, tris: Vec<Tri>, g: Lcg, n: int) {
     let mut i = 0
     while i < n {
         let mut planes: Vec<Plane> = []
@@ -452,14 +452,14 @@ fn check_frusta(b: CpuBvh, tris: Vec<Tri>, g: &mut Lcg, n: int) {
 
 fn cross_check(builder: Builder, leaf_size: int) {
     let mut g = Lcg { s: 20261221 }
-    let tris = random_scene(&mut g, 150)
+    let tris = random_scene(g, 150)
     let b = build_bvh(tris, builder, leaf_size)
     assert(b.validate(), "random scene validates")
-    check_rays(b, tris, &mut g, 60)
-    check_boxes(b, tris, &mut g, 25)
-    check_spheres(b, tris, &mut g, 25)
-    check_nearest(b, tris, &mut g, 40)
-    check_frusta(b, tris, &mut g, 25)
+    check_rays(b, tris, g, 60)
+    check_boxes(b, tris, g, 25)
+    check_spheres(b, tris, g, 25)
+    check_nearest(b, tris, g, 40)
+    check_frusta(b, tris, g, 25)
 }
 
 @test

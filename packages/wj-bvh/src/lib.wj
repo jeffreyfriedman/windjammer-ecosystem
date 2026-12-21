@@ -95,19 +95,19 @@ pub struct Nearest {
 
 /// Ray queries. On equal `t` the lowest primitive id wins, whatever the traversal order.
 pub trait RayQuery {
-    fn closest_hit(&self, ray: Ray) -> Hit
-    fn any_hit(&self, ray: Ray) -> bool
-    fn closest_hit_batch(&self, rays: Vec<Ray>) -> Vec<Hit>
-    fn any_hit_batch(&self, rays: Vec<Ray>) -> Vec<bool>
+    fn closest_hit(self, ray: Ray) -> Hit
+    fn any_hit(self, ray: Ray) -> bool
+    fn closest_hit_batch(self, rays: Vec<Ray>) -> Vec<Hit>
+    fn any_hit_batch(self, rays: Vec<Ray>) -> Vec<bool>
 }
 
 /// Spatial queries over the primitives' bounding boxes (closed boxes: touching counts). Id lists come back
 /// in ascending order.
 pub trait SpatialQuery {
-    fn aabb(&self, bmin: Vec3, bmax: Vec3) -> Vec<int>
-    fn sphere(&self, center: Vec3, radius: float) -> Vec<int>
-    fn nearest(&self, point: Vec3) -> Nearest
-    fn frustum(&self, planes: Vec<Plane>) -> Vec<int>
+    fn aabb(self, bmin: Vec3, bmax: Vec3) -> Vec<int>
+    fn sphere(self, center: Vec3, radius: float) -> Vec<int>
+    fn nearest(self, point: Vec3) -> Nearest
+    fn frustum(self, planes: Vec<Plane>) -> Vec<int>
 }
 
 /// One node of the flat array. Internal nodes have `count` 0 and child indices; leaves have `count` > 0,
@@ -296,7 +296,7 @@ pub fn build_bvh(tris: Vec<Tri>, builder: Builder, leaf_size: int) -> CpuBvh {
     let n = tris.len() as int
     let mut i = 0
     while i < n {
-        let t = tris[i as usize]
+        let t = tris[i]
         let bmin = Vec3 {
             x: min_f(t.v0.x, min_f(t.v1.x, t.v2.x)),
             y: min_f(t.v0.y, min_f(t.v1.y, t.v2.y)),
@@ -335,7 +335,7 @@ impl CpuBvh {
 
         let mut i = 0
         while i < count {
-            let p = self.prims[self.prim_indices[(start + i) as usize] as usize]
+            let p = self.prims[self.prim_indices[start + i]]
             bmin = Vec3 { x: min_f(bmin.x, p.bmin.x), y: min_f(bmin.y, p.bmin.y), z: min_f(bmin.z, p.bmin.z) }
             bmax = Vec3 { x: max_f(bmax.x, p.bmax.x), y: max_f(bmax.y, p.bmax.y), z: max_f(bmax.z, p.bmax.z) }
             cmin = Vec3 { x: min_f(cmin.x, p.centroid.x), y: min_f(cmin.y, p.centroid.y), z: min_f(cmin.z, p.centroid.z) }
@@ -359,8 +359,8 @@ impl CpuBvh {
         self.nodes.push(Node { bmin: bmin, bmax: bmax, left: -1, right: -1, start: start, count: 0 })
         let left_idx = self.build_node(start, left_count)
         let right_idx = self.build_node(start + left_count, count - left_count)
-        self.nodes[node_idx as usize].left = left_idx
-        self.nodes[node_idx as usize].right = right_idx
+        self.nodes[node_idx].left = left_idx
+        self.nodes[node_idx].right = right_idx
         node_idx
     }
 
@@ -372,8 +372,8 @@ impl CpuBvh {
         let mut right_list: Vec<int> = []
         let mut j = 0
         while j < count {
-            let pid = self.prim_indices[(start + j) as usize]
-            let coord = axis_value(self.prims[pid as usize].centroid, axis)
+            let pid = self.prim_indices[start + j]
+            let coord = axis_value(self.prims[pid].centroid, axis)
             if coord < split_pos {
                 left_list.push(pid)
             } else {
@@ -387,13 +387,13 @@ impl CpuBvh {
         }
         let mut w = 0
         while w < left_count {
-            self.prim_indices[(start + w) as usize] = left_list[w as usize]
+            self.prim_indices[start + w] = left_list[w]
             w += 1
         }
         let rcount = right_list.len() as int
         let mut r = 0
         while r < rcount {
-            self.prim_indices[(start + left_count + r) as usize] = right_list[r as usize]
+            self.prim_indices[start + left_count + r] = right_list[r]
             r += 1
         }
         left_count
@@ -419,13 +419,13 @@ impl CpuBvh {
         }
         let mut j = 0
         while j < count {
-            let p = self.prims[self.prim_indices[(start + j) as usize] as usize]
+            let p = self.prims[self.prim_indices[start + j]]
             let bi = sah_bin(axis_value(p.centroid, axis), cmin_a, ext)
-            bin_n[bi as usize] = bin_n[bi as usize] + 1
-            let lo = bin_min[bi as usize]
-            let hi = bin_max[bi as usize]
-            bin_min[bi as usize] = Vec3 { x: min_f(lo.x, p.bmin.x), y: min_f(lo.y, p.bmin.y), z: min_f(lo.z, p.bmin.z) }
-            bin_max[bi as usize] = Vec3 { x: max_f(hi.x, p.bmax.x), y: max_f(hi.y, p.bmax.y), z: max_f(hi.z, p.bmax.z) }
+            bin_n[bi] = bin_n[bi] + 1
+            let lo = bin_min[bi]
+            let hi = bin_max[bi]
+            bin_min[bi] = Vec3 { x: min_f(lo.x, p.bmin.x), y: min_f(lo.y, p.bmin.y), z: min_f(lo.z, p.bmin.z) }
+            bin_max[bi] = Vec3 { x: max_f(hi.x, p.bmax.x), y: max_f(hi.y, p.bmax.y), z: max_f(hi.z, p.bmax.z) }
             j += 1
         }
 
@@ -437,12 +437,12 @@ impl CpuBvh {
         let mut run_n = 0
         let mut k = 0
         while k < SAH_BINS - 1 {
-            if bin_n[k as usize] > 0 {
-                let lo = bin_min[k as usize]
-                let hi = bin_max[k as usize]
+            if bin_n[k] > 0 {
+                let lo = bin_min[k]
+                let hi = bin_max[k]
                 run_min = Vec3 { x: min_f(run_min.x, lo.x), y: min_f(run_min.y, lo.y), z: min_f(run_min.z, lo.z) }
                 run_max = Vec3 { x: max_f(run_max.x, hi.x), y: max_f(run_max.y, hi.y), z: max_f(run_max.z, hi.z) }
-                run_n += bin_n[k as usize]
+                run_n += bin_n[k]
             }
             left_n.push(run_n)
             left_cost.push(if run_n > 0 { half_area(run_min, run_max) * (run_n as float) } else { 0.0 })
@@ -463,15 +463,15 @@ impl CpuBvh {
         let mut rn = 0
         let mut m = SAH_BINS - 1
         while m >= 1 {
-            if bin_n[m as usize] > 0 {
-                let lo = bin_min[m as usize]
-                let hi = bin_max[m as usize]
+            if bin_n[m] > 0 {
+                let lo = bin_min[m]
+                let hi = bin_max[m]
                 rmin = Vec3 { x: min_f(rmin.x, lo.x), y: min_f(rmin.y, lo.y), z: min_f(rmin.z, lo.z) }
                 rmax = Vec3 { x: max_f(rmax.x, hi.x), y: max_f(rmax.y, hi.y), z: max_f(rmax.z, hi.z) }
-                rn += bin_n[m as usize]
+                rn += bin_n[m]
             }
-            right_n[(m - 1) as usize] = rn
-            right_cost[(m - 1) as usize] = if rn > 0 { half_area(rmin, rmax) * (rn as float) } else { 0.0 }
+            right_n[m - 1] = rn
+            right_cost[m - 1] = if rn > 0 { half_area(rmin, rmax) * (rn as float) } else { 0.0 }
             m -= 1
         }
 
@@ -479,8 +479,8 @@ impl CpuBvh {
         let mut best_cost = BIG
         let mut c = 0
         while c < SAH_BINS - 1 {
-            if left_n[c as usize] > 0 && right_n[c as usize] > 0 {
-                let cost = left_cost[c as usize] + right_cost[c as usize]
+            if left_n[c] > 0 && right_n[c] > 0 {
+                let cost = left_cost[c] + right_cost[c]
                 if cost < best_cost {
                     best_cost = cost
                     best = c
@@ -496,8 +496,8 @@ impl CpuBvh {
         let mut right_list: Vec<int> = []
         let mut q = 0
         while q < count {
-            let pid = self.prim_indices[(start + q) as usize]
-            let bi = sah_bin(axis_value(self.prims[pid as usize].centroid, axis), cmin_a, ext)
+            let pid = self.prim_indices[start + q]
+            let bi = sah_bin(axis_value(self.prims[pid].centroid, axis), cmin_a, ext)
             if bi <= best {
                 left_list.push(pid)
             } else {
@@ -508,13 +508,13 @@ impl CpuBvh {
         let left_count = left_list.len() as int
         let mut w = 0
         while w < left_count {
-            self.prim_indices[(start + w) as usize] = left_list[w as usize]
+            self.prim_indices[start + w] = left_list[w]
             w += 1
         }
         let rcount = right_list.len() as int
         let mut r = 0
         while r < rcount {
-            self.prim_indices[(start + left_count + r) as usize] = right_list[r as usize]
+            self.prim_indices[start + left_count + r] = right_list[r]
             r += 1
         }
         left_count
@@ -576,16 +576,16 @@ impl CpuBvh {
         }
         let mut k = 0
         while k < n {
-            let id = self.prim_indices[k as usize]
+            let id = self.prim_indices[k]
             if id < 0 || id >= n {
                 return false
             }
-            seen[id as usize] = seen[id as usize] + 1
+            seen[id] = seen[id] + 1
             k += 1
         }
         let mut s = 0
         while s < n {
-            if seen[s as usize] != 1 {
+            if seen[s] != 1 {
                 return false
             }
             s += 1
@@ -604,7 +604,7 @@ impl CpuBvh {
                 covered += node.count
                 let mut j = 0
                 while j < node.count {
-                    let p = self.prims[self.prim_indices[(node.start + j) as usize] as usize]
+                    let p = self.prims[self.prim_indices[node.start + j]]
                     if !boxes_inside(p.bmin, p.bmax, node.bmin, node.bmax) {
                         return false
                     }
@@ -617,8 +617,8 @@ impl CpuBvh {
                 if node.right >= (self.nodes.len() as int) {
                     return false
                 }
-                let l = self.nodes[node.left as usize]
-                let r = self.nodes[node.right as usize]
+                let l = self.nodes[node.left]
+                let r = self.nodes[node.right]
                 if !boxes_inside(l.bmin, l.bmax, node.bmin, node.bmax) || !boxes_inside(r.bmin, r.bmax, node.bmin, node.bmax) {
                     return false
                 }
@@ -641,17 +641,17 @@ impl CpuBvh {
         let mut stack: Vec<int> = [0]
         while stack.len() > 0 {
             let top = (stack.len() as int) - 1
-            let ni = stack[top as usize]
+            let ni = stack[top]
             let _ = stack.pop()
-            let node = self.nodes[ni as usize]
+            let node = self.nodes[ni]
             if !box_hit(r.orig, inv_d, node.bmin, node.bmax, best_t) {
                 continue
             }
             if node.count > 0 {
                 let mut i = 0
                 while i < node.count {
-                    let pid = self.prim_indices[(node.start + i) as usize]
-                    let res = intersect_tri(r.orig, r.dir, self.prims[pid as usize], r.t_min)
+                    let pid = self.prim_indices[node.start + i]
+                    let res = intersect_tri(r.orig, r.dir, self.prims[pid], r.t_min)
                     let t = res.0
                     if t > 0.0 && t <= best_t {
                         if t < best_t || best_id < 0 || pid < best_id {
@@ -680,17 +680,17 @@ impl CpuBvh {
         let mut stack: Vec<int> = [0]
         while stack.len() > 0 {
             let top = (stack.len() as int) - 1
-            let ni = stack[top as usize]
+            let ni = stack[top]
             let _ = stack.pop()
-            let node = self.nodes[ni as usize]
+            let node = self.nodes[ni]
             if !box_hit(r.orig, inv_d, node.bmin, node.bmax, r.t_max) {
                 continue
             }
             if node.count > 0 {
                 let mut i = 0
                 while i < node.count {
-                    let pid = self.prim_indices[(node.start + i) as usize]
-                    let res = intersect_tri(r.orig, r.dir, self.prims[pid as usize], r.t_min)
+                    let pid = self.prim_indices[node.start + i]
+                    let res = intersect_tri(r.orig, r.dir, self.prims[pid], r.t_min)
                     if res.0 > 0.0 && res.0 <= r.t_max {
                         return true
                     }
@@ -712,17 +712,17 @@ impl CpuBvh {
         let mut stack: Vec<int> = [0]
         while stack.len() > 0 {
             let top = (stack.len() as int) - 1
-            let ni = stack[top as usize]
+            let ni = stack[top]
             let _ = stack.pop()
-            let node = self.nodes[ni as usize]
+            let node = self.nodes[ni]
             if !boxes_overlap(node.bmin, node.bmax, qmin, qmax) {
                 continue
             }
             if node.count > 0 {
                 let mut i = 0
                 while i < node.count {
-                    let pid = self.prim_indices[(node.start + i) as usize]
-                    let p = self.prims[pid as usize]
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
                     if boxes_overlap(p.bmin, p.bmax, qmin, qmax) {
                         out.push(pid)
                     }
@@ -745,17 +745,17 @@ impl CpuBvh {
         let mut stack: Vec<int> = [0]
         while stack.len() > 0 {
             let top = (stack.len() as int) - 1
-            let ni = stack[top as usize]
+            let ni = stack[top]
             let _ = stack.pop()
-            let node = self.nodes[ni as usize]
+            let node = self.nodes[ni]
             if point_box_dist_sq(center, node.bmin, node.bmax) > rr {
                 continue
             }
             if node.count > 0 {
                 let mut i = 0
                 while i < node.count {
-                    let pid = self.prim_indices[(node.start + i) as usize]
-                    let p = self.prims[pid as usize]
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
                     if point_box_dist_sq(center, p.bmin, p.bmax) <= rr {
                         out.push(pid)
                     }
@@ -779,17 +779,17 @@ impl CpuBvh {
         let mut stack: Vec<int> = [0]
         while stack.len() > 0 {
             let top = (stack.len() as int) - 1
-            let ni = stack[top as usize]
+            let ni = stack[top]
             let _ = stack.pop()
-            let node = self.nodes[ni as usize]
+            let node = self.nodes[ni]
             if point_box_dist_sq(point, node.bmin, node.bmax) > best_d {
                 continue
             }
             if node.count > 0 {
                 let mut i = 0
                 while i < node.count {
-                    let pid = self.prim_indices[(node.start + i) as usize]
-                    let p = self.prims[pid as usize]
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
                     let d = point_box_dist_sq(point, p.bmin, p.bmax)
                     if d < best_d || (d == best_d && (best_id < 0 || pid < best_id)) {
                         best_d = d
@@ -814,17 +814,17 @@ impl CpuBvh {
         let mut stack: Vec<int> = [0]
         while stack.len() > 0 {
             let top = (stack.len() as int) - 1
-            let ni = stack[top as usize]
+            let ni = stack[top]
             let _ = stack.pop()
-            let node = self.nodes[ni as usize]
+            let node = self.nodes[ni]
             if box_outside(planes, node.bmin, node.bmax) {
                 continue
             }
             if node.count > 0 {
                 let mut i = 0
                 while i < node.count {
-                    let pid = self.prim_indices[(node.start + i) as usize]
-                    let p = self.prims[pid as usize]
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
                     if !box_outside(planes, p.bmin, p.bmax) {
                         out.push(pid)
                     }

@@ -185,3 +185,29 @@ fn test_require_blank() {
         Err(msg) => assert(strings.contains(msg, "blank"), "mentions blank"),
     }
 }
+
+@test
+fn test_export_prefix_is_dropped() {
+    let map = parse("export HOST=localhost\nexport   PORT=8080\n")
+    assert_eq(get_or(map, "HOST", "none"), "localhost")
+    assert_eq(get_or(map, "PORT", "none"), "8080")
+    assert(!has(map, "export HOST"), "the prefix is not part of the key")
+}
+
+@test
+fn test_quoted_values_lose_their_quotes() {
+    let map = parse("A=\"hello world\"\nB='single # kept'\nC=\"has=equals\"\nD=\"\"\nE=\"unbalanced\n")
+    assert_eq(get_or(map, "A", "none"), "hello world")
+    assert_eq(get_or(map, "B", "none"), "single # kept")
+    assert_eq(get_or(map, "C", "none"), "has=equals")
+    assert_eq(get_or(map, "D", "none"), "")
+    assert_eq(get_or(map, "E", "none"), "\"unbalanced")
+}
+
+@test
+fn test_inline_comment_ends_an_unquoted_value() {
+    let map = parse("PORT=8080 # the port\nURL=http://x/#frag\nQ=\"a # b\" # note\n")
+    assert_eq(get_or(map, "PORT", "none"), "8080")
+    assert_eq(get_or(map, "URL", "none"), "http://x/#frag")
+    assert_eq(get_or(map, "Q", "none"), "a # b")
+}

@@ -6,9 +6,12 @@ pub fn parse_ms(text: string) -> Result<int, string> {
     time.parse_duration_ms(text)
 }
 
-/// Format milliseconds as a compact duration (`5ms`, `3s`, `1h30m`).
-/// Thin-wraps `std::time.format_duration_ms`.
+/// Format milliseconds as a compact duration (`5ms`, `3s`, `1h30m`). A negative value keeps its sign
+/// (`-1500` is `-1s500ms`) instead of collapsing to `0ms`. Wraps `std::time.format_duration_ms`.
 pub fn format_ms(ms: int) -> string {
+    if ms < 0 {
+        return "-${time.format_duration_ms(0 - ms)}"
+    }
     time.format_duration_ms(ms)
 }
 
@@ -27,7 +30,11 @@ pub fn format_secs(secs: int) -> string {
 
 /// Floor conversion from milliseconds to whole seconds.
 pub fn ms_to_secs(ms: int) -> int {
-    ms / 1000
+    let secs = ms / 1000
+    if ms < 0 && ms % 1000 != 0 {
+        return secs - 1
+    }
+    secs
 }
 
 /// Convert whole seconds to milliseconds.

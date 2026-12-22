@@ -19,6 +19,7 @@ match parse("1.2.3-alpha.1+meta") {
 ```
 
 - `parse(text)` → `Result<SemVer, string>`
+  Strict SemVer 2.0.0: no `v` prefix or spaces, no leading zeros, numbers fit 9 digits, identifiers are non-empty `[0-9A-Za-z-]`.
 - `compare(a, b)` → `-1 | 0 | 1` (ignores build metadata)
 - `format_version(v)` → canonical string
 

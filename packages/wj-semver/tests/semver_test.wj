@@ -280,3 +280,45 @@ fn test_require_equal() {
         Err(_) => assert(false, "parse left again"),
     }
 }
+
+fn parse_fails(text: string) -> bool {
+    match parse(text) {
+        Ok(_) => false,
+        Err(_) => true,
+    }
+}
+
+@test
+fn test_parse_rejects_non_numeric_and_prefixed_cores() {
+    assert(parse_fails("1.x.3"), "1.x.3")
+    assert(parse_fails("v1.2.3"), "v prefix")
+    assert(parse_fails("1.2.3 "), "trailing space")
+    assert(parse_fails("1.+2.3"), "sign")
+}
+
+@test
+fn test_parse_rejects_leading_zeros_and_overflow() {
+    assert(parse_fails("01.2.3"), "01.2.3")
+    assert(parse_fails("1.02.3"), "1.02.3")
+    assert(parse_fails("1.2.3-01"), "numeric pre-release with leading zero")
+    assert(parse_fails("99999999999.0.0"), "overflow must not wrap to 0")
+}
+
+@test
+fn test_parse_rejects_empty_and_invalid_tags() {
+    assert(parse_fails("1.2.3-"), "empty pre-release")
+    assert(parse_fails("1.2.3+"), "empty build")
+    assert(parse_fails("1.2.3-a..b"), "empty identifier")
+    assert(parse_fails("1.2.3-a_b"), "underscore")
+}
+
+@test
+fn test_parse_accepts_valid_edge_forms() {
+    let ok = [("0.0.0", "0.0.0"), ("1.2.3-0", "1.2.3-0"), ("1.2.3-alpha-1", "1.2.3-alpha-1"), ("1.2.3-x.01a", "1.2.3-x.01a"), ("1.2.3+001", "1.2.3+001"), ("1.2.3-rc.1+build-5.7", "1.2.3-rc.1+build-5.7")]
+    for pair in ok {
+        match parse(pair.0) {
+            Ok(v) => assert_eq(format_version(v), pair.1),
+            Err(e) => assert(false, "${pair.0}: ${e}"),
+        }
+    }
+}

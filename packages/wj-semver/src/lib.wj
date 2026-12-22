@@ -8,7 +8,9 @@ pub struct SemVer {
     pub build: string,
 }
 
-/// Parse `major.minor.patch`, optional `-pre`, optional `+build`.
+/// Parse `major.minor.patch`, optional `-pre`, optional `+build`, following SemVer 2.0.0: numbers are plain
+/// digits without leading zeros, and pre-release and build identifiers are non-empty `[0-9A-Za-z-]` runs
+/// (a numeric pre-release identifier has no leading zero). No `v` prefix, no spaces.
 pub fn parse(text: string) -> Result<SemVer, string> {
     if strings.len(text) == 0 {
         return Err("empty version")
@@ -21,6 +23,10 @@ pub fn parse(text: string) -> Result<SemVer, string> {
                 Ok(pre_pair) => {
                     let core = pre_pair.0
                     let pre = pre_pair.1
+                    match validate_tags(text, core_and_pre, pre, build) {
+                        Ok(_) => {},
+                        Err(e) => return Err(e),
+                    }
                     match parse_core(core) {
                         Ok(nums) => Ok(SemVer {
                             major: nums.0,
@@ -241,11 +247,57 @@ fn parse_nonneg(text: string) -> Result<int, string> {
     if strings.len(text) == 0 {
         return Err("empty number")
     }
-    let n = to_int(text)
-    if n < 0 {
-        return Err("negative number")
+    if !is_all_digits(text) {
+        return Err("not a number: ${text}")
     }
-    Ok(n)
+    if strings.len(text) > 1 && strings.starts_with(text, "0") {
+        return Err("leading zero in ${text}")
+    }
+    if strings.len(text) > 9 {
+        return Err("number too large: ${text}")
+    }
+    Ok(to_int(text))
+}
+
+fn validate_tags(text: string, core_and_pre: string, pre: string, build: string) -> Result<int, string> {
+    if strings.ends_with(text, "+") {
+        return Err("empty build metadata")
+    }
+    if strings.ends_with(core_and_pre, "-") && strings.len(pre) == 0 {
+        return Err("empty pre-release")
+    }
+    match validate_identifiers(pre, true) {
+        Ok(_) => {},
+        Err(e) => return Err(e),
+    }
+    validate_identifiers(build, false)
+}
+
+fn validate_identifiers(tag: string, no_leading_zero: bool) -> Result<int, string> {
+    if strings.len(tag) == 0 {
+        return Ok(0)
+    }
+    let ids = strings.split(tag, ".")
+    for id in ids {
+        if strings.len(id) == 0 {
+            return Err("empty identifier in ${tag}")
+        }
+        let mut i = 0
+        while i < strings.len(id) {
+            if !is_ident_char(strings.substring_chars(id, i, i + 1)) {
+                return Err("invalid character in ${id}")
+            }
+            i = i + 1
+        }
+        if no_leading_zero && is_all_digits(id) && strings.len(id) > 1 && strings.starts_with(id, "0") {
+            return Err("leading zero in identifier ${id}")
+        }
+    }
+    Ok(0)
+}
+
+fn is_ident_char(ch: string) -> bool {
+    strings.contains("0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-", ch)
 }
 
 fn to_int(text: string) -> int {

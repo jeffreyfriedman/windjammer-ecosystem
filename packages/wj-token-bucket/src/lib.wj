@@ -41,11 +41,11 @@ impl TokenBucket {
         }
     }
 
-    /// Take `n` tokens at time `now`, or leave the bucket untouched and say how long to wait.
+    /// Take `n` tokens at time `now` (a negative `n` is refused, so it cannot mint tokens), or leave the bucket untouched and say how long to wait.
     pub fn try_take(self, now: int, n: int) -> Decision {
         self.refill(now)
         let need = n * self.refill_interval_ms
-        if n > self.capacity || (n > 0 && self.refill_tokens < 1 && self.units < need) {
+        if n < 0 || n > self.capacity || (n > 0 && self.refill_tokens < 1 && self.units < need) {
             return Decision { allowed: false, remaining: self.available_now(), retry_after_ms: -1 }
         }
         if self.units >= need {

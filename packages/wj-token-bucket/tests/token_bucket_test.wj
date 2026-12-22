@@ -135,3 +135,22 @@ fn test_retry_after_header_rounds_up_to_seconds() {
     assert_eq(retry_after_header(w.try_acquire(0)), "Retry-After: 3")
     assert_eq(retry_after_header(token_bucket(1, 1, 1000).try_acquire(0)), "")
 }
+
+@test
+fn test_negative_take_is_refused_and_cannot_mint_tokens() {
+    let mut b = token_bucket(5, 1, 1000)
+    let d = b.try_take(0, -3)
+    assert(!d.allowed)
+    assert_eq(d.retry_after_ms, -1)
+    assert_eq(d.remaining, 5)
+    assert_eq(b.available(0), 5)
+}
+
+@test
+fn test_zero_take_is_allowed_and_changes_nothing() {
+    let mut b = token_bucket(5, 1, 1000)
+    assert(b.try_take(0, 2).allowed)
+    let d = b.try_take(0, 0)
+    assert(d.allowed)
+    assert_eq(b.available(0), 3)
+}

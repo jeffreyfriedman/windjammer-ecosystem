@@ -101,3 +101,55 @@ fn test_filter_unignored_keeps_order() {
     assert_eq(kept[0], "src/a.wj")
     assert_eq(kept[1], "README.md")
 }
+
+@test
+fn test_leading_space_is_part_of_the_name() {
+    let rules = parse(" name\n")
+    assert_eq(rules[0].pattern, " name")
+    assert(is_ignored(rules, " name", false), "the spaced name is ignored")
+    assert(!is_ignored(rules, "name", false), "the unspaced name is not")
+}
+
+@test
+fn test_trailing_spaces_are_stripped_unless_escaped() {
+    let plain = parse("name  \r\n")
+    assert_eq(plain[0].pattern, "name")
+    assert(is_ignored(plain, "name", false), "trailing spaces and CR are dropped")
+    let escaped = parse("trail\\ \n")
+    assert(is_ignored(escaped, "trail ", false), "an escaped trailing space is kept")
+    assert(!is_ignored(escaped, "trail", false), "and it is part of the name")
+}
+
+@test
+fn test_double_star_suffix_matches_inside_not_the_dir_itself() {
+    let rules = parse("doc/**\n!doc/keep.txt\n")
+    assert(is_ignored(rules, "doc/a/b.txt", false), "files inside are ignored")
+    assert(!is_ignored(rules, "doc", true), "the directory itself is not ignored")
+    assert(!is_ignored(rules, "doc/keep.txt", false), "a file in it can be re-included")
+}
+
+@test
+fn test_escaped_hash_and_bang_are_literal_names() {
+    let hash = parse("\\#notes\n")
+    assert_eq(hash.len(), 1)
+    assert(is_ignored(hash, "#notes", false), "backslash-hash names a file")
+    let bang = parse("\\!wow\n")
+    assert(!bang[0].negated, "backslash-bang is not a negation")
+    assert(is_ignored(bang, "!wow", false), "backslash-bang names a file")
+}
+
+@test
+fn test_double_star_suffix_with_wildcard_head_does_not_match_the_dir_itself() {
+    let rules = parse("build*/**\n!build-xyz/keep.txt\n")
+    assert(!is_ignored(rules, "build-xyz", true), "the matched directory itself is not ignored")
+    assert(is_ignored(rules, "build-xyz/a/b.txt", false), "files inside are ignored")
+    assert(!is_ignored(rules, "build-xyz/keep.txt", false), "a re-include inside still works")
+    assert(is_ignored(rules, "build/x.o", false), "a plain-prefix directory contents are ignored")
+}
+
+@test
+fn test_escaped_hash_and_escaped_trailing_space_combine() {
+    let rules = parse("\\#a\\ \n")
+    assert_eq(rules[0].pattern, "#a ")
+    assert(is_ignored(rules, "#a ", false), "no stray backslash is left in the name")
+}

@@ -119,11 +119,12 @@ fn myers(a: Vec<string>, b: Vec<string>) -> Vec<Edit> {
         trace.push(snap)
         let mut k = 0 - d
         while k <= d && found < 0 {
+            let at = k + off
             let mut x = 0
-            if k == 0 - d || (k != d && v[k - 1 + off] < v[k + 1 + off]) {
-                x = v[k + 1 + off]
+            if k == 0 - d || (k != d && v[at - 1] < v[at + 1]) {
+                x = v[at + 1]
             } else {
-                x = v[k - 1 + off] + 1
+                x = v[at - 1] + 1
             }
             let mut y = x - k
             while x < n && y < m && a[x] == b[y] {
@@ -145,8 +146,9 @@ fn myers(a: Vec<string>, b: Vec<string>) -> Vec<Edit> {
     while dd >= 0 {
         let pv = trace[dd]
         let k = x - y
+        let at = k + off
         let mut prev_k = 0
-        if k == 0 - dd || (k != dd && pv[k - 1 + off] < pv[k + 1 + off]) {
+        if k == 0 - dd || (k != dd && pv[at - 1] < pv[at + 1]) {
             prev_k = k + 1
         } else {
             prev_k = k - 1

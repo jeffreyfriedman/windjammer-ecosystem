@@ -1,3 +1,4 @@
+use std::strings
 use crate::sh_stdout
 use crate::sh_stdout_or
 use crate::sh_lines
@@ -7,8 +8,10 @@ use crate::capture
 use crate::sh
 use crate::sh_in
 use crate::timed
-use crate::parse_load
 use crate::parse_loads
+use crate::parse_windows_load
+use crate::read_load
+use crate::load_avg
 use crate::git_toplevel
 
 fn test_quote_survives_the_shell() {
@@ -56,10 +59,78 @@ fn test_timed_measures_cpu_and_keeps_program_stderr() {
     }
 }
 
-fn test_parse_load_handles_macos_and_linux() {
-    assert_eq(parse_load("11:28  up 11:35, 3 users, load averages: 47.80 66.78 63.22"), 47.8)
-    assert_eq(parse_load("10:00:00 up 3 days, 2 users,  load average: 0.52, 0.58, 0.59"), 0.52)
-    assert_eq(parse_load("no figures here"), 0.0)
+fn test_parse_loads_reads_macos_and_linux_unchanged() {
+    // the same figures the old reader gave for these `uptime` lines
+    match parse_loads("11:28  up 11:35, 3 users, load averages: 47.80 66.78 63.22") {
+        Ok(xs) => {
+            assert_eq(xs[0], 47.8)
+            assert_eq(xs[2], 63.22)
+        },
+        Err(e) => assert(false, e),
+    }
+    match parse_loads("10:00:00 up 3 days, 2 users,  load average: 0.52, 0.58, 0.59") {
+        Ok(xs) => assert_eq(xs[0], 0.52),
+        Err(e) => assert(false, e),
+    }
+}
+
+fn test_unparsable_load_is_an_error_not_zero() {
+    for text in ["no figures here", "load average:", "load average: 1.0, x, 2.0", "load average: 1.0 2.0"] {
+        match parse_loads(text) {
+            Ok(xs) => assert(false, "read ${xs[0]} from `${text}`"),
+            Err(e) => assert(strings.contains(e, "cannot read the machine load"), e),
+        }
+    }
+    for text in ["", "wjload", "wjload x", "wjload -1"] {
+        match parse_windows_load(text) {
+            Ok(xs) => assert(false, "read ${xs[0]} from `${text}`"),
+            Err(e) => assert(strings.contains(e, "cannot read the machine load"), e),
+        }
+    }
+    match parse_windows_load("noise\nwjload 2.50\n") {
+        Ok(xs) => assert_eq(xs[0], 2.5),
+        Err(e) => assert(false, e),
+    }
+}
+
+// Must-fail fixture 1: no `uptime` and no PowerShell (both named as programs that do not exist) is an Err on every OS,
+// never a 0 that a quiet check would pass.
+fn test_no_uptime_and_no_powershell_is_an_error() {
+    match read_load("definitely-not-a-program-xyz", "definitely-not-a-program-xyz") {
+        Ok(xs) => assert(false, "read ${xs[0]} with no reader"),
+        Err(e) => assert(strings.contains(e, "cannot read the machine load"), e),
+    }
+}
+
+// Must-fail fixture 2 (Windows): four busy shell loops fail the 1.5 quiet bar the benchmark harnesses use. The sampled
+// Windows figure reacts within its 5 seconds; a Unix 1-minute load average needs about a minute to pass 1.5, so there this
+// test only checks the reading, and the Unix figures are covered by the parse tests above.
+fn test_busy_cores_read_as_load_on_windows() {
+    let started = match sh("pids=; for i in 1 2 3 4; do timeout 30 sh -c 'while :; do :; done' >/dev/null 2>&1 </dev/null & pids=\"$pids $!\"; done; echo $pids") {
+        Ok(o) => strings.trim(o.stdout),
+        Err(e) => {
+            assert(false, e)
+            return
+        },
+    }
+    let reading = load_avg()
+    let windows = match sh("uname -s") {
+        Ok(o) => strings.contains(o.stdout, "MINGW") || strings.contains(o.stdout, "MSYS") || strings.contains(o.stdout, "CYGWIN"),
+        Err(_) => true,
+    }
+    let _ = sh("kill ${started} 2>/dev/null")
+    match reading {
+        Ok(x) => if windows { assert(x > 1.5, "four busy loops read as load ${x}") } else { assert(x >= 0.0, "load ${x}") },
+        Err(e) => assert(false, e),
+    }
+}
+
+// The real reader works on the host: macOS and Linux give three figures from `uptime`, Windows one sampled figure.
+fn test_the_host_load_can_be_read() {
+    match load_avg() {
+        Ok(x) => assert(x >= 0.0, "load ${x}"),
+        Err(e) => assert(false, e),
+    }
 }
 
 fn test_git_toplevel_of_a_non_repo_is_an_error() {
@@ -67,15 +138,6 @@ fn test_git_toplevel_of_a_non_repo_is_an_error() {
         Ok(_) => assert(true, ""),
         Err(e) => assert(e.len() > 0, "message"),
     }
-}
-
-fn test_parse_loads_returns_all_three() {
-    let xs = parse_loads("up 1 day, load averages: 1.5 2.5 3.5")
-    assert_eq(xs.len(), 3)
-    assert_eq(xs[2], 3.5)
-    let ys = parse_loads("load average: 0.52, 0.58, 0.59")
-    assert_eq(ys[1], 0.58)
-    assert_eq(parse_loads("nothing")[0], 0.0)
 }
 
 fn test_sh_stdout_returns_text_whatever_the_status() {

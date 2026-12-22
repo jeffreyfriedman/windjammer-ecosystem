@@ -14,6 +14,6 @@ opt-level = 3
 lto = true
 
 [capabilities]
-process = ["sh", "git", "echo", "/usr/bin/time", "definitely-not-a-program-xyz"]
+process = ["sh", "git", "echo", "/usr/bin/time", "powershell", "definitely-not-a-program-xyz"]
 fs.read = ["./**", "/tmp/**"]
 fs.write = ["/tmp/**"]

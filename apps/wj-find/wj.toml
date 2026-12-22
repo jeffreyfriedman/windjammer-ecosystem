@@ -16,3 +16,6 @@ lto = true
 
 [capabilities]
 fs.read = ["./**"]
+
+[capabilities.dependencies.wj_fs_walk]
+fs.read = ["./**"]

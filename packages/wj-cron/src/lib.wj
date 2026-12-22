@@ -38,6 +38,11 @@ pub fn parse_cron(expr: string) -> Result<CronExpr, string> {
         Some(v) => v,
         None => return Err("missing day_of_week field"),
     }
+    validate_field(minute, 0, 59, "minute")?
+    validate_field(hour, 0, 23, "hour")?
+    validate_field(day_of_month, 1, 31, "day_of_month")?
+    validate_field(month, 1, 12, "month")?
+    validate_field(day_of_week, 0, 6, "day_of_week")?
     Ok(CronExpr {
         minute: minute,
         hour: hour,
@@ -46,6 +51,88 @@ pub fn parse_cron(expr: string) -> Result<CronExpr, string> {
         day_of_week: day_of_week,
         source: expr,
     })
+}
+
+// A plain non-negative decimal number, at most four digits.
+fn parse_field_number(text: string) -> int? {
+    let n = strings.len(text)
+    if n == 0 || n > 4 {
+        return None
+    }
+    let mut i = 0
+    while i < n {
+        if !strings.contains("0123456789", strings.substring(text, i, i + 1)) {
+            return None
+        }
+        i = i + 1
+    }
+    Some(strings.parse_i32(text) as int)
+}
+
+fn validate_number(text: string, lo: int, hi: int, name: string) -> Result<int, string> {
+    match parse_field_number(text) {
+        Some(n) => {
+            if n < lo || n > hi {
+                return Err("${name} value ${n} is outside ${lo}-${hi}")
+            }
+            Ok(n)
+        },
+        None => Err("${name} has an invalid number '${text}'"),
+    }
+}
+
+fn validate_step(text: string, name: string) -> Result<int, string> {
+    match parse_field_number(text) {
+        Some(n) => {
+            if n < 1 {
+                return Err("${name} step must be at least 1")
+            }
+            Ok(n)
+        },
+        None => Err("${name} has an invalid step '${text}'"),
+    }
+}
+
+// One list item: `*`, `*/N`, `a`, `a-b` or `a-b/N`, with values inside `lo..=hi`.
+fn validate_item(item: string, lo: int, hi: int, name: string) -> Result<int, string> {
+    if item == "*" {
+        return Ok(1)
+    }
+    if strings.starts_with(item, "*/") {
+        validate_step(strings.substring(item, 2, strings.len(item)), name)?
+        return Ok(1)
+    }
+    let mut range_text = item
+    if strings.contains(item, "/") {
+        let slash = strings.split(item, "/")
+        if slash.len() != 2 || !strings.contains(item, "-") {
+            return Err("${name} has an invalid step expression '${item}'")
+        }
+        validate_step(slash[1], name)?
+        range_text = slash[0]
+    }
+    if strings.contains(range_text, "-") {
+        let ends = strings.split(range_text, "-")
+        if ends.len() != 2 {
+            return Err("${name} has an invalid range '${range_text}'")
+        }
+        let a = validate_number(ends[0], lo, hi, name)?
+        let b = validate_number(ends[1], lo, hi, name)?
+        if a > b {
+            return Err("${name} range ${a}-${b} runs backwards")
+        }
+        return Ok(1)
+    }
+    validate_number(range_text, lo, hi, name)?
+    Ok(1)
+}
+
+fn validate_field(field: string, lo: int, hi: int, name: string) -> Result<int, string> {
+    let items = strings.split(field, ",")
+    for item in items {
+        validate_item(item, lo, hi, name)?
+    }
+    Ok(1)
 }
 
 fn parse_alias(name: string, source: string) -> Result<CronExpr, string> {
@@ -129,8 +216,7 @@ pub fn matches_field(field: string, value: int) -> bool {
     if strings.contains(field, ",") {
         let items = strings.split(field, ",")
         for item in items {
-            let n = strings.parse_i32(item) as int
-            if n == value {
+            if matches_field(item, value) {
                 return true
             }
         }

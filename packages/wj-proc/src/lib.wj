@@ -68,69 +68,98 @@ pub fn timed(program: string, args: Vec<string>) -> Result<Timed, string> {
     Ok(Timed { output: Output { status: out.status, stdout: out.stdout, stderr: err_text }, user: user, sys: sys })
 }
 
-/// The 1-minute load average (0.0 when `uptime` cannot be read or parsed).
-pub fn load_avg() -> f64 {
-    match sh("uptime") {
-        Ok(o) => parse_load(o.stdout),
-        Err(_) => 0.0,
+/// The machine load, or Err when it cannot be read: a load that cannot be read is never reported as 0 (a quiet machine).
+/// macOS and Linux: the 1, 5 and 15 minute load averages from `uptime` (three figures). Windows, which has no load
+/// average: one figure, busy cores plus the processor queue, averaged over five 1-second CIM samples (about 8 s with
+/// PowerShell's start-up); it reads like a 1-minute load (1.0 = one core busy). Grants: `sh`, and `powershell` on Windows.
+pub fn load_avgs() -> Result<Vec<f64>, string> {
+    read_load("uptime", "powershell")
+}
+
+/// The first figure of [`load_avgs`]: the 1-minute load average (on Windows, the sampled figure). Err when it cannot be read.
+pub fn load_avg() -> Result<f64, string> {
+    let xs = load_avgs()?
+    Ok(xs[0])
+}
+
+/// [`load_avgs`] with its two readers named: `uptime` runs through `sh`, `powershell` is started directly. Tests name
+/// programs that do not exist to show an unreadable load is an Err.
+pub fn read_load(uptime: string, powershell: string) -> Result<Vec<f64>, string> {
+    if on_windows() {
+        return windows_load(powershell)
+    }
+    let o = sh(uptime)?
+    if o.status != 0 {
+        return Err("cannot read the machine load: `${uptime}` exited ${o.status}: ${strings.trim(o.stderr)}")
+    }
+    parse_loads(o.stdout)
+}
+
+/// True on Windows: `uname -s` names a Windows shell (Git for Windows, MSYS2, Cygwin), or there is no `sh` at all.
+fn on_windows() -> bool {
+    match sh("uname -s") {
+        Ok(o) => {
+            let s = o.stdout
+            o.status == 0 && (strings.contains(s, "MINGW") || strings.contains(s, "MSYS") || strings.contains(s, "CYGWIN"))
+        },
+        Err(_) => true,
     }
 }
 
-/// The 1, 5 and 15 minute load averages (zeros when `uptime` cannot be read or parsed).
-pub fn load_avgs() -> Vec<f64> {
-    match sh("uptime") {
-        Ok(o) => parse_loads(o.stdout),
-        Err(_) => zero_loads(),
+// Five 1-second samples of busy cores (`_Total` percent processor time x logical cores / 100) plus the processor queue
+// length, from CIM classes whose names are not localized (performance-counter paths are). Any failure stops the script, and each CIM query has a
+// 10-second operation timeout, so a stuck WMI is an error (non-zero exit), never a reading of 0.
+const WINDOWS_LOAD_SCRIPT: string = "$ErrorActionPreference = 'Stop'; $n = [Environment]::ProcessorCount; $s = 0.0; for ($i = 0; $i -lt 5; $i++) { Start-Sleep -Seconds 1; $p = (Get-CimInstance -OperationTimeoutSec 10 Win32_PerfFormattedData_PerfOS_Processor | Where-Object { $_.Name -eq '_Total' }).PercentProcessorTime; $q = (Get-CimInstance -OperationTimeoutSec 10 Win32_PerfFormattedData_PerfOS_System).ProcessorQueueLength; $s += [double]$p * $n / 100.0 + [double]$q }; [string]::Format([Globalization.CultureInfo]::InvariantCulture, 'wjload {0:0.00}', $s / 5)"
+
+fn windows_load(powershell: string) -> Result<Vec<f64>, string> {
+    let o = match capture(powershell, ["-NoProfile", "-NonInteractive", "-Command", WINDOWS_LOAD_SCRIPT]) {
+        Ok(o) => o,
+        Err(e) => return Err("cannot read the machine load: cannot start `${powershell}`: ${e}"),
     }
+    if o.status != 0 {
+        return Err("cannot read the machine load: `${powershell}` exited ${o.status}: ${strings.trim(o.stderr)}")
+    }
+    parse_windows_load(o.stdout)
 }
 
-/// All load-average figures in `uptime` text, padded with zeros to three.
-pub fn parse_loads(text: string) -> Vec<f64> {
+/// The figure in the Windows sampler's output (a line `wjload 1.25`); Err when there is none or it is not a number.
+pub fn parse_windows_load(text: string) -> Result<Vec<f64>, string> {
+    for line in strings.split_lines(text) {
+        let parts = strings.split_whitespace(line)
+        if parts.len() == 2 && parts[0] == "wjload" {
+            return match parts[1].parse::<f64>() {
+                Ok(x) => if x >= 0.0 { Ok([x]) } else { Err("cannot read the machine load: negative figure `${parts[1]}`") },
+                Err(_) => Err("cannot read the machine load: `${parts[1]}` is not a number"),
+            }
+        }
+    }
+    Err("cannot read the machine load: no `wjload` line in: ${strings.trim(text)}")
+}
+
+/// The load-average figures in `uptime` text (`load averages: 1.5 2.0 2.5` on macOS, `load average: 1.50, 2.00, 2.50`
+/// on Linux): Err unless there are at least three and each is a number.
+pub fn parse_loads(text: string) -> Result<Vec<f64>, string> {
+    let i = match text.find("load average") {
+        Some(i) => i,
+        None => return Err("cannot read the machine load: no load average in: ${strings.trim(text)}"),
+    }
+    let rest = text.substring(i, text.len())
+    let c = match rest.find(":") {
+        Some(c) => c,
+        None => return Err("cannot read the machine load: no figures after `load average` in: ${strings.trim(text)}"),
+    }
+    let tail = strings.replace(strings.trim(rest.substring(c + (1 as usize), rest.len())), ",", " ") // wj-gap: int-index-cast
     let mut out: Vec<f64> = Vec::new()
-    match text.find("load average") {
-        Some(i) => {
-            let rest = text.substring(i, text.len())
-            match rest.find(":") {
-                Some(c) => {
-                    let tail = strings.replace(strings.trim(rest.substring(c + (1 as usize), rest.len())), ",", " ") // wj-gap: int-index-cast
-                    for tok in strings.split_whitespace(tail) {
-                        out.push(tok.parse::<f64>() ?? 0.0)
-                    }
-                },
-                None => {},
-            }
-        },
-        None => {},
+    for tok in strings.split_whitespace(tail) {
+        match tok.parse::<f64>() {
+            Ok(x) => out.push(x),
+            Err(_) => return Err("cannot read the machine load: `${tok}` is not a number in: ${strings.trim(text)}"),
+        }
     }
-    while out.len() < 3 {
-        out.push(0.0)
+    if out.len() < 3 {
+        return Err("cannot read the machine load: ${out.len()} figure(s) in: ${strings.trim(text)}")
     }
-    out
-}
-
-/// First load-average figure in `uptime` text (`load averages: 1.5 2.0 2.5` or `load average: 1.50, 2.00, 2.50`).
-pub fn parse_load(text: string) -> f64 {
-    let marker = "load average"
-    let at = text.find(marker)
-    match at {
-        Some(i) => {
-            let rest = text.substring(i, text.len())
-            let colon = rest.find(":")
-            match colon {
-                Some(c) => {
-                    let tail = strings.trim(rest.substring(c + (1 as usize), rest.len())) // wj-gap: int-index-cast
-                    let cleaned = strings.replace(tail, ",", " ")
-                    let parts = strings.split_whitespace(cleaned)
-                    if parts.len() == 0 {
-                        return 0.0
-                    }
-                    parts[0].parse::<f64>() ?? 0.0
-                },
-                None => 0.0,
-            }
-        },
-        None => 0.0,
-    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------- git
@@ -178,14 +207,6 @@ pub fn git_changed(dir: string) -> Result<Vec<string>, string> {
     }
     files.sort()
     Ok(files)
-}
-
-fn zero_loads() -> Vec<f64> {
-    let mut out = Vec::new()
-    out.push(0.0)
-    out.push(0.0)
-    out.push(0.0)
-    out
 }
 
 /// Standard output of a command line run through `sh -c`, whatever its exit status; Err only when `sh` cannot start.

@@ -19,7 +19,10 @@ pub fn parse(content: string) -> HashMap<string, string> {
         if parts.len() < 2 {
             continue
         }
-        let key = strings.trim(parts[0])
+        let mut key = strings.trim(parts[0])
+        if strings.starts_with(key, "export ") {
+            key = strings.trim(strings.substring(key, 7, key.len()))
+        }
         let mut value_parts = Vec::new()
         let mut i = 1
         while i < parts.len() {
@@ -27,12 +30,41 @@ pub fn parse(content: string) -> HashMap<string, string> {
             i = i + 1
         }
         let value = strings.join(value_parts, "=")
-        let value_trimmed = strings.trim(value)
+        let value_trimmed = clean_value(strings.trim(value))
         if key.len() > 0 {
             map.insert(key, value_trimmed)
         }
     }
     map
+}
+
+// A value that starts with a quote ends at the matching closing quote and keeps everything inside
+// (including `#`); text after the closing quote is ignored. An unterminated quote is kept as written.
+// An unquoted value ends at the first ` #` (a space, then a hash), which starts a trailing comment.
+fn clean_value(raw: string) -> string {
+    let n = raw.len()
+    if n == 0 {
+        return raw
+    }
+    let first = strings.substring_chars(raw, 0, 1)
+    if first == "\"" || first == "'" {
+        let mut i = 1
+        while i < n {
+            if strings.substring_chars(raw, i, i + 1) == first {
+                return strings.substring_chars(raw, 1, i)
+            }
+            i = i + 1
+        }
+        return raw
+    }
+    let mut i = 1
+    while i < n {
+        if strings.substring_chars(raw, i, i + 1) == "#" && strings.substring_chars(raw, i - 1, i) == " " {
+            return strings.trim(strings.substring_chars(raw, 0, i))
+        }
+        i = i + 1
+    }
+    raw
 }
 
 /// Load a dotenv file from `path`.

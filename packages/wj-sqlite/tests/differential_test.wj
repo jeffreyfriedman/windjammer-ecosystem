@@ -50,7 +50,7 @@ fn cell(v: Value) -> string {
 
 @test
 fn test_reader_agrees_with_sqlite_on_400_rows() {
-    let path = "${env::temp_dir()}/wj-sqlite-differential.db"
+    let path = "${env::get_or("TMPDIR", "/tmp")}/wj-sqlite-differential.db"
     match build(path) {
         Ok(_) => {},
         Err(e) => return assert(false, "building the database: ${e}"),
@@ -91,7 +91,7 @@ fn test_reader_agrees_with_sqlite_on_400_rows() {
 
 @test
 fn test_verify_file_agrees_with_sqlite_row_counts() {
-    let path = "${env::temp_dir()}/wj-sqlite-verify.db"
+    let path = "${env::get_or("TMPDIR", "/tmp")}/wj-sqlite-verify.db"
     match build(path) {
         Ok(_) => {},
         Err(e) => return assert(false, "building the database: ${e}"),
@@ -117,5 +117,5 @@ fn test_bad_files_are_rejected() {
         i = i + 1
     }
     assert(open(junk).is_err(), "not SQLite")
-    assert(read_file("${env::temp_dir()}/definitely-missing.db").is_err(), "missing file")
+    assert(read_file("${env::get_or("TMPDIR", "/tmp")}/definitely-missing.db").is_err(), "missing file")
 }

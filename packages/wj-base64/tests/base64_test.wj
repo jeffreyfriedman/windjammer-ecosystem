@@ -132,3 +132,20 @@ fn test_require_bearer() {
         Err(msg) => assert(strings.contains(msg, "bearer"), "mentions bearer"),
     }
 }
+
+fn test_looks_like_base64_allows_padding_only_at_the_end() {
+    assert(!looks_like_base64("QU=JD"), "equals sign inside")
+    assert(!looks_like_base64("=QUJD"), "leading padding")
+    assert(!looks_like_base64("QQ==QQ=="), "two padded groups")
+    assert(!looks_like_base64("QQ==="), "three pad characters")
+    assert(!looks_like_base64("===="), "padding only")
+    assert(!looks_like_base64("="), "single pad")
+    assert(looks_like_base64("QQ=="), "two pad characters")
+    assert(looks_like_base64("QUI="), "one pad character")
+}
+
+fn test_is_encoded_ignores_surrounding_whitespace() {
+    assert(is_encoded(" QUJD\n"), "padded with whitespace")
+    assert(is_encoded("QQ==\n"), "trailing newline")
+    assert(!is_encoded("QU=JD"), "inner padding")
+}

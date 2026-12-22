@@ -12,3 +12,6 @@ wj_rate_limit = { path = "../../packages/wj-rate-limit/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+env.read = ["CHAT_JWT_SECRET"]

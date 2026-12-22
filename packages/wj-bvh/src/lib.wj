@@ -1,0 +1,899 @@
+//! A flat-array bounding volume hierarchy over plain triangles, with two query ports.
+//!
+//! The build takes `Vec<Tri>`; a primitive's id is its index in that array. Two builders write the same
+//! flat layout (`LAYOUT_VERSION`): `Midpoint` (longest centroid axis, midpoint split, deterministic order;
+//! the golden builder) and `BinnedSah` (surface-area heuristic over 16 bins on the same axis).
+//! `RayQuery` (closest hit, any hit, batches) and `SpatialQuery` (aabb, sphere, nearest, frustum) are the
+//! ports; `CpuBvh` is the first adapter of both. `conformance` holds the suite any adapter can run.
+//! Pure computation: no I/O.
+pub mod conformance
+
+/// Version of the flat node layout. Bump it when a field of `Node`, the node order, or the meaning of
+/// `prim_indices` changes.
+pub const LAYOUT_VERSION: int = 1
+
+/// Leaf size the builders use unless the caller asks for another.
+pub const DEFAULT_LEAF_SIZE: int = 4
+
+/// Stand-in for "no limit" on a ray (meters or whatever unit the scene uses).
+pub const FAR: float = 1e30
+
+// Determinants smaller in magnitude than this count as a ray parallel to the triangle.
+const DET_EPS: float = 1e-12
+const SAH_BINS: int = 16
+const BIG: float = 1e30
+
+pub struct Vec3 {
+    pub x: float,
+    pub y: float,
+    pub z: float,
+}
+
+pub fn vec3(x: float, y: float, z: float) -> Vec3 {
+    Vec3 { x: x, y: y, z: z }
+}
+
+/// A triangle. Its id in a BVH is its index in the array handed to `build_bvh`.
+pub struct Tri {
+    pub v0: Vec3,
+    pub v1: Vec3,
+    pub v2: Vec3,
+}
+
+pub fn tri(v0: Vec3, v1: Vec3, v2: Vec3) -> Tri {
+    Tri { v0: v0, v1: v1, v2: v2 }
+}
+
+pub enum Builder {
+    Midpoint,
+    BinnedSah,
+}
+
+/// A ray. A hit counts when `max(t_min, 0) < t <= t_max` along `dir`: a hit at `t <= 0` never counts, so a
+/// negative `t_min` behaves as 0. NaN in any input (vertices, origin, direction, limits) is unsupported.
+pub struct Ray {
+    pub orig: Vec3,
+    pub dir: Vec3,
+    pub t_min: float,
+    pub t_max: float,
+}
+
+/// A ray with no distance limits (`t_min` 0, `t_max` `FAR`).
+pub fn new_ray(orig: Vec3, dir: Vec3) -> Ray {
+    Ray { orig: orig, dir: dir, t_min: 0.0, t_max: FAR }
+}
+
+pub fn new_ray_span(orig: Vec3, dir: Vec3, t_min: float, t_max: float) -> Ray {
+    Ray { orig: orig, dir: dir, t_min: t_min, t_max: t_max }
+}
+
+/// A closest-hit answer. `id` is -1 on a miss (then `t` is the ray's `t_max`).
+pub struct Hit {
+    pub id: int,
+    pub t: float,
+    pub u: float,
+    pub v: float,
+}
+
+/// A half-space: a point `p` is inside when `nx*p.x + ny*p.y + nz*p.z + d >= 0`.
+pub struct Plane {
+    pub nx: float,
+    pub ny: float,
+    pub nz: float,
+    pub d: float,
+}
+
+pub fn plane(nx: float, ny: float, nz: float, d: float) -> Plane {
+    Plane { nx: nx, ny: ny, nz: nz, d: d }
+}
+
+/// The nearest primitive bounds to a point. `id` is -1 for an empty scene.
+pub struct Nearest {
+    pub id: int,
+    pub dist_sq: float,
+}
+
+/// Ray queries. On equal `t` the lowest primitive id wins, whatever the traversal order.
+pub trait RayQuery {
+    fn closest_hit(self, ray: Ray) -> Hit
+    fn any_hit(self, ray: Ray) -> bool
+    fn closest_hit_batch(self, rays: Vec<Ray>) -> Vec<Hit>
+    fn any_hit_batch(self, rays: Vec<Ray>) -> Vec<bool>
+}
+
+/// Spatial queries over the primitives' bounding boxes (closed boxes: touching counts). Id lists come back
+/// in ascending order.
+pub trait SpatialQuery {
+    fn aabb(self, bmin: Vec3, bmax: Vec3) -> Vec<int>
+    fn sphere(self, center: Vec3, radius: float) -> Vec<int>
+    fn nearest(self, point: Vec3) -> Nearest
+    fn frustum(self, planes: Vec<Plane>) -> Vec<int>
+}
+
+/// One node of the flat array. Internal nodes have `count` 0 and child indices; leaves have `count` > 0,
+/// `left` and `right` -1, and own `prim_indices[start .. start + count]`. An internal node's `start` is the
+/// start of its range.
+pub struct Node {
+    pub bmin: Vec3,
+    pub bmax: Vec3,
+    pub left: int,
+    pub right: int,
+    pub start: int,
+    pub count: int,
+}
+
+struct Prim {
+    v0: Vec3,
+    v1: Vec3,
+    v2: Vec3,
+    bmin: Vec3,
+    bmax: Vec3,
+    centroid: Vec3,
+}
+
+/// The CPU adapter: nodes in depth-first order (a node's left child is the next index), root at 0.
+pub struct CpuBvh {
+    pub nodes: Vec<Node>,
+    pub prim_indices: Vec<int>,
+    prims: Vec<Prim>,
+    leaf_size: int,
+    use_sah: bool,
+}
+
+fn min_f(a: float, b: float) -> float {
+    if a < b { a } else { b }
+}
+
+fn max_f(a: float, b: float) -> float {
+    if a > b { a } else { b }
+}
+
+fn axis_value(v: Vec3, axis: int) -> float {
+    if axis == 0 { v.x } else if axis == 1 { v.y } else { v.z }
+}
+
+// Longest axis of a centroid extent: x unless y is longer than x and at least as long as z, or z is
+// longer than both.
+fn longest_axis(ext: Vec3) -> int {
+    let mut axis = 0
+    if ext.y > ext.x && ext.y >= ext.z {
+        axis = 1
+    } else if ext.z > ext.x && ext.z > ext.y {
+        axis = 2
+    }
+    axis
+}
+
+fn half_area(bmin: Vec3, bmax: Vec3) -> float {
+    let dx = bmax.x - bmin.x
+    let dy = bmax.y - bmin.y
+    let dz = bmax.z - bmin.z
+    dx * dy + dy * dz + dz * dx
+}
+
+fn safe_inv_dir(dir: Vec3) -> Vec3 {
+    let ix = if dir.x.abs() > 0.000001 { 1.0 / dir.x } else { 1000000.0 }
+    let iy = if dir.y.abs() > 0.000001 { 1.0 / dir.y } else { 1000000.0 }
+    let iz = if dir.z.abs() > 0.000001 { 1.0 / dir.z } else { 1000000.0 }
+    Vec3 { x: ix, y: iy, z: iz }
+}
+
+// Slab test. The entry distance is compared with `<=` so a node whose entry t equals the best t so far is
+// still visited: that is what lets the lowest id win a tie.
+fn box_hit(orig: Vec3, inv_d: Vec3, bmin: Vec3, bmax: Vec3, t_max: float) -> bool {
+    let tx1 = (bmin.x - orig.x) * inv_d.x
+    let tx2 = (bmax.x - orig.x) * inv_d.x
+    let mut tmin = min_f(tx1, tx2)
+    let mut tmax = max_f(tx1, tx2)
+
+    let ty1 = (bmin.y - orig.y) * inv_d.y
+    let ty2 = (bmax.y - orig.y) * inv_d.y
+    let ty_min = min_f(ty1, ty2)
+    let ty_max = max_f(ty1, ty2)
+    if ty_min > tmin { tmin = ty_min }
+    if ty_max < tmax { tmax = ty_max }
+
+    let tz1 = (bmin.z - orig.z) * inv_d.z
+    let tz2 = (bmax.z - orig.z) * inv_d.z
+    let tz_min = min_f(tz1, tz2)
+    let tz_max = max_f(tz1, tz2)
+    if tz_min > tmin { tmin = tz_min }
+    if tz_max < tmax { tmax = tz_max }
+
+    tmax >= tmin && tmax > 0.0 && tmin <= t_max
+}
+
+fn sub3(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+}
+
+fn dot3(a: Vec3, b: Vec3) -> float {
+    a.x * b.x + a.y * b.y + a.z * b.z
+}
+
+fn cross3(a: Vec3, b: Vec3) -> Vec3 {
+    Vec3 {
+        x: a.y * b.z - a.z * b.y,
+        y: a.z * b.x - a.x * b.z,
+        z: a.x * b.y - a.y * b.x,
+    }
+}
+
+// Moller-Trumbore. Returns (t, u, v); t is -1 on a miss. `t_min` is exclusive.
+fn intersect_tri(orig: Vec3, dir: Vec3, p: Prim, t_min: float) -> (float, float, float) {
+    ray_triangle(p.v0, p.v1, p.v2, orig, dir, t_min)
+}
+
+/// The ray-triangle test the BVH uses (Moller-Trumbore), public so a reference scan can share it.
+/// Returns (t, u, v); t is -1 on a miss. `t_min` is exclusive.
+pub fn ray_triangle(v0: Vec3, v1: Vec3, v2: Vec3, orig: Vec3, dir: Vec3, t_min: float) -> (float, float, float) {
+    let e1 = sub3(v1, v0)
+    let e2 = sub3(v2, v0)
+    let h = cross3(dir, e2)
+    let a = dot3(e1, h)
+    if a > 0.0 - DET_EPS && a < DET_EPS {
+        return (-1.0, 0.0, 0.0)
+    }
+    let f = 1.0 / a
+    let s = sub3(orig, v0)
+    let u = f * dot3(s, h)
+    if u < 0.0 || u > 1.0 {
+        return (-1.0, 0.0, 0.0)
+    }
+    let q = cross3(s, e1)
+    let v = f * dot3(dir, q)
+    if v < 0.0 || u + v > 1.0 {
+        return (-1.0, 0.0, 0.0)
+    }
+    let t = f * dot3(e2, q)
+    if t > t_min { (t, u, v) } else { (-1.0, 0.0, 0.0) }
+}
+
+fn boxes_overlap(amin: Vec3, amax: Vec3, bmin: Vec3, bmax: Vec3) -> bool {
+    amin.x <= bmax.x && amax.x >= bmin.x && amin.y <= bmax.y && amax.y >= bmin.y && amin.z <= bmax.z && amax.z >= bmin.z
+}
+
+// Squared distance from a point to a closed box (0 inside).
+fn point_box_dist_sq(p: Vec3, bmin: Vec3, bmax: Vec3) -> float {
+    let dx = max_f(max_f(bmin.x - p.x, 0.0), p.x - bmax.x)
+    let dy = max_f(max_f(bmin.y - p.y, 0.0), p.y - bmax.y)
+    let dz = max_f(max_f(bmin.z - p.z, 0.0), p.z - bmax.z)
+    dx * dx + dy * dy + dz * dz
+}
+
+// True when the box lies entirely outside some plane (tested at the box corner furthest along the normal).
+fn box_outside(planes: Vec<Plane>, bmin: Vec3, bmax: Vec3) -> bool {
+    let mut i = 0
+    while i < planes.len() {
+        let pl = planes[i]
+        let px = if pl.nx >= 0.0 { bmax.x } else { bmin.x }
+        let py = if pl.ny >= 0.0 { bmax.y } else { bmin.y }
+        let pz = if pl.nz >= 0.0 { bmax.z } else { bmin.z }
+        if pl.nx * px + pl.ny * py + pl.nz * pz + pl.d < 0.0 {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+// Ascending order, in place semantics by value.
+fn sorted_ids(ids: Vec<int>) -> Vec<int> {
+    let mut out = ids
+    out.sort()
+    out
+}
+
+/// Build a BVH over `tris`. `leaf_size` is the largest primitive count a node keeps as a leaf (at least 1).
+pub fn build_bvh(tris: Vec<Tri>, builder: Builder, leaf_size: int) -> CpuBvh {
+    let use_sah = match builder {
+        Builder::Midpoint => false,
+        Builder::BinnedSah => true,
+    }
+    let ls = if leaf_size < 1 { 1 } else { leaf_size }
+    let mut prims: Vec<Prim> = []
+    let mut indices: Vec<int> = []
+    let n = tris.len() as int
+    let mut i = 0
+    while i < n {
+        let t = tris[i]
+        let bmin = Vec3 {
+            x: min_f(t.v0.x, min_f(t.v1.x, t.v2.x)),
+            y: min_f(t.v0.y, min_f(t.v1.y, t.v2.y)),
+            z: min_f(t.v0.z, min_f(t.v1.z, t.v2.z)),
+        }
+        let bmax = Vec3 {
+            x: max_f(t.v0.x, max_f(t.v1.x, t.v2.x)),
+            y: max_f(t.v0.y, max_f(t.v1.y, t.v2.y)),
+            z: max_f(t.v0.z, max_f(t.v1.z, t.v2.z)),
+        }
+        let centroid = Vec3 {
+            x: (t.v0.x + t.v1.x + t.v2.x) * 0.3333333333333333,
+            y: (t.v0.y + t.v1.y + t.v2.y) * 0.3333333333333333,
+            z: (t.v0.z + t.v1.z + t.v2.z) * 0.3333333333333333,
+        }
+        prims.push(Prim { v0: t.v0, v1: t.v1, v2: t.v2, bmin: bmin, bmax: bmax, centroid: centroid })
+        indices.push(i)
+        i += 1
+    }
+    let mut bvh = CpuBvh { nodes: [], prim_indices: indices, prims: prims, leaf_size: ls, use_sah: use_sah }
+    if n > 0 {
+        let _ = bvh.build_node(0, n)
+    }
+    bvh
+}
+
+impl CpuBvh {
+    // Recursive build. Writes nodes in depth-first order: the node, then its whole left subtree, then its
+    // right subtree.
+    fn build_node(self, start: int, count: int) -> int {
+        let node_idx = self.nodes.len() as int
+        let mut bmin = Vec3 { x: BIG, y: BIG, z: BIG }
+        let mut bmax = Vec3 { x: 0.0 - BIG, y: 0.0 - BIG, z: 0.0 - BIG }
+        let mut cmin = Vec3 { x: BIG, y: BIG, z: BIG }
+        let mut cmax = Vec3 { x: 0.0 - BIG, y: 0.0 - BIG, z: 0.0 - BIG }
+
+        let mut i = 0
+        while i < count {
+            let p = self.prims[self.prim_indices[start + i]]
+            bmin = Vec3 { x: min_f(bmin.x, p.bmin.x), y: min_f(bmin.y, p.bmin.y), z: min_f(bmin.z, p.bmin.z) }
+            bmax = Vec3 { x: max_f(bmax.x, p.bmax.x), y: max_f(bmax.y, p.bmax.y), z: max_f(bmax.z, p.bmax.z) }
+            cmin = Vec3 { x: min_f(cmin.x, p.centroid.x), y: min_f(cmin.y, p.centroid.y), z: min_f(cmin.z, p.centroid.z) }
+            cmax = Vec3 { x: max_f(cmax.x, p.centroid.x), y: max_f(cmax.y, p.centroid.y), z: max_f(cmax.z, p.centroid.z) }
+            i += 1
+        }
+
+        if count <= self.leaf_size {
+            self.nodes.push(Node { bmin: bmin, bmax: bmax, left: -1, right: -1, start: start, count: count })
+            return node_idx
+        }
+
+        let ext = Vec3 { x: cmax.x - cmin.x, y: cmax.y - cmin.y, z: cmax.z - cmin.z }
+        let axis = longest_axis(ext)
+        let left_count = if self.use_sah {
+            self.partition_sah(start, count, axis, axis_value(cmin, axis), axis_value(cmax, axis))
+        } else {
+            self.partition_midpoint(start, count, axis, 0.5 * (axis_value(cmin, axis) + axis_value(cmax, axis)))
+        }
+
+        self.nodes.push(Node { bmin: bmin, bmax: bmax, left: -1, right: -1, start: start, count: 0 })
+        let left_idx = self.build_node(start, left_count)
+        let right_idx = self.build_node(start + left_count, count - left_count)
+        self.nodes[node_idx].left = left_idx
+        self.nodes[node_idx].right = right_idx
+        node_idx
+    }
+
+    // Split by centroid against the midpoint of the centroid extent: strictly below goes left, the rest
+    // goes right, each side keeping its order. When one side would be empty the range is cut in half in
+    // its current order. Returns the left count.
+    fn partition_midpoint(self, start: int, count: int, axis: int, split_pos: float) -> int {
+        let mut left_list: Vec<int> = []
+        let mut right_list: Vec<int> = []
+        let mut j = 0
+        while j < count {
+            let pid = self.prim_indices[start + j]
+            let coord = axis_value(self.prims[pid].centroid, axis)
+            if coord < split_pos {
+                left_list.push(pid)
+            } else {
+                right_list.push(pid)
+            }
+            j += 1
+        }
+        let left_count = left_list.len() as int
+        if left_count == 0 || left_count == count {
+            return count / 2
+        }
+        let mut w = 0
+        while w < left_count {
+            self.prim_indices[start + w] = left_list[w]
+            w += 1
+        }
+        let rcount = right_list.len() as int
+        let mut r = 0
+        while r < rcount {
+            self.prim_indices[start + left_count + r] = right_list[r]
+            r += 1
+        }
+        left_count
+    }
+
+    // Binned SAH: SAH_BINS equal bins over the centroid extent on `axis`; the split plane between two bins
+    // with the lowest cost (left area * left count + right area * right count) wins, the lowest plane on
+    // equal cost. Same stable partition and same degenerate fallback as the midpoint rule.
+    fn partition_sah(self, start: int, count: int, axis: int, cmin_a: float, cmax_a: float) -> int {
+        let ext = cmax_a - cmin_a
+        if ext <= 0.0 {
+            return count / 2
+        }
+        let mut bin_n: Vec<int> = []
+        let mut bin_min: Vec<Vec3> = []
+        let mut bin_max: Vec<Vec3> = []
+        let mut b = 0
+        while b < SAH_BINS {
+            bin_n.push(0)
+            bin_min.push(Vec3 { x: BIG, y: BIG, z: BIG })
+            bin_max.push(Vec3 { x: 0.0 - BIG, y: 0.0 - BIG, z: 0.0 - BIG })
+            b += 1
+        }
+        let mut j = 0
+        while j < count {
+            let p = self.prims[self.prim_indices[start + j]]
+            let bi = sah_bin(axis_value(p.centroid, axis), cmin_a, ext)
+            bin_n[bi] = bin_n[bi] + 1
+            let lo = bin_min[bi]
+            let hi = bin_max[bi]
+            bin_min[bi] = Vec3 { x: min_f(lo.x, p.bmin.x), y: min_f(lo.y, p.bmin.y), z: min_f(lo.z, p.bmin.z) }
+            bin_max[bi] = Vec3 { x: max_f(hi.x, p.bmax.x), y: max_f(hi.y, p.bmax.y), z: max_f(hi.z, p.bmax.z) }
+            j += 1
+        }
+
+        // Cost of cutting after bin k, for k in 0 .. SAH_BINS - 2: prefix sweep for the left side first.
+        let mut left_cost: Vec<float> = []
+        let mut left_n: Vec<int> = []
+        let mut run_min = Vec3 { x: BIG, y: BIG, z: BIG }
+        let mut run_max = Vec3 { x: 0.0 - BIG, y: 0.0 - BIG, z: 0.0 - BIG }
+        let mut run_n = 0
+        let mut k = 0
+        while k < SAH_BINS - 1 {
+            if bin_n[k] > 0 {
+                let lo = bin_min[k]
+                let hi = bin_max[k]
+                run_min = Vec3 { x: min_f(run_min.x, lo.x), y: min_f(run_min.y, lo.y), z: min_f(run_min.z, lo.z) }
+                run_max = Vec3 { x: max_f(run_max.x, hi.x), y: max_f(run_max.y, hi.y), z: max_f(run_max.z, hi.z) }
+                run_n += bin_n[k]
+            }
+            left_n.push(run_n)
+            left_cost.push(if run_n > 0 { half_area(run_min, run_max) * (run_n as float) } else { 0.0 })
+            k += 1
+        }
+
+        // Suffix sweep for the right side, walking down so index k holds bins k+1 .. SAH_BINS-1.
+        let mut right_cost: Vec<float> = []
+        let mut right_n: Vec<int> = []
+        let mut idx = 0
+        while idx < SAH_BINS - 1 {
+            right_cost.push(0.0)
+            right_n.push(0)
+            idx += 1
+        }
+        let mut rmin = Vec3 { x: BIG, y: BIG, z: BIG }
+        let mut rmax = Vec3 { x: 0.0 - BIG, y: 0.0 - BIG, z: 0.0 - BIG }
+        let mut rn = 0
+        let mut m = SAH_BINS - 1
+        while m >= 1 {
+            if bin_n[m] > 0 {
+                let lo = bin_min[m]
+                let hi = bin_max[m]
+                rmin = Vec3 { x: min_f(rmin.x, lo.x), y: min_f(rmin.y, lo.y), z: min_f(rmin.z, lo.z) }
+                rmax = Vec3 { x: max_f(rmax.x, hi.x), y: max_f(rmax.y, hi.y), z: max_f(rmax.z, hi.z) }
+                rn += bin_n[m]
+            }
+            right_n[m - 1] = rn
+            right_cost[m - 1] = if rn > 0 { half_area(rmin, rmax) * (rn as float) } else { 0.0 }
+            m -= 1
+        }
+
+        let mut best = -1
+        let mut best_cost = BIG
+        let mut c = 0
+        while c < SAH_BINS - 1 {
+            if left_n[c] > 0 && right_n[c] > 0 {
+                let cost = left_cost[c] + right_cost[c]
+                if cost < best_cost {
+                    best_cost = cost
+                    best = c
+                }
+            }
+            c += 1
+        }
+        if best < 0 {
+            return count / 2
+        }
+
+        let mut left_list: Vec<int> = []
+        let mut right_list: Vec<int> = []
+        let mut q = 0
+        while q < count {
+            let pid = self.prim_indices[start + q]
+            let bi = sah_bin(axis_value(self.prims[pid].centroid, axis), cmin_a, ext)
+            if bi <= best {
+                left_list.push(pid)
+            } else {
+                right_list.push(pid)
+            }
+            q += 1
+        }
+        let left_count = left_list.len() as int
+        let mut w = 0
+        while w < left_count {
+            self.prim_indices[start + w] = left_list[w]
+            w += 1
+        }
+        let rcount = right_list.len() as int
+        let mut r = 0
+        while r < rcount {
+            self.prim_indices[start + left_count + r] = right_list[r]
+            r += 1
+        }
+        left_count
+    }
+
+    /// The layout version this BVH was written with.
+    pub fn layout_version(self) -> int {
+        LAYOUT_VERSION
+    }
+
+    pub fn node_count(self) -> int {
+        self.nodes.len() as int
+    }
+
+    /// Four ints per node, in node order: left, right, start, count.
+    pub fn node_ints(self) -> Vec<int> {
+        let mut out: Vec<int> = []
+        let mut i = 0
+        while i < self.nodes.len() {
+            let n = self.nodes[i]
+            out.push(n.left)
+            out.push(n.right)
+            out.push(n.start)
+            out.push(n.count)
+            i += 1
+        }
+        out
+    }
+
+    /// Six floats per node, in node order: bmin.x, bmin.y, bmin.z, bmax.x, bmax.y, bmax.z.
+    pub fn node_bounds(self) -> Vec<float> {
+        let mut out: Vec<float> = []
+        let mut i = 0
+        while i < self.nodes.len() {
+            let n = self.nodes[i]
+            out.push(n.bmin.x)
+            out.push(n.bmin.y)
+            out.push(n.bmin.z)
+            out.push(n.bmax.x)
+            out.push(n.bmax.y)
+            out.push(n.bmax.z)
+            i += 1
+        }
+        out
+    }
+
+    /// Check the layout invariants: `prim_indices` is a permutation of the ids, leaf ranges tile it in
+    /// order, a leaf's box holds its primitives' boxes, and a parent's box holds its children's.
+    pub fn validate(self) -> bool {
+        let n = self.prims.len() as int
+        if (self.prim_indices.len() as int) != n {
+            return false
+        }
+        let mut seen: Vec<int> = []
+        let mut i = 0
+        while i < n {
+            seen.push(0)
+            i += 1
+        }
+        let mut k = 0
+        while k < n {
+            let id = self.prim_indices[k]
+            if id < 0 || id >= n {
+                return false
+            }
+            seen[id] = seen[id] + 1
+            k += 1
+        }
+        let mut s = 0
+        while s < n {
+            if seen[s] != 1 {
+                return false
+            }
+            s += 1
+        }
+        if n == 0 {
+            return self.nodes.len() == 0
+        }
+        let mut covered = 0
+        let mut ni = 0
+        while ni < self.nodes.len() {
+            let node = self.nodes[ni]
+            if node.count > 0 {
+                if node.start != covered {
+                    return false
+                }
+                covered += node.count
+                let mut j = 0
+                while j < node.count {
+                    let p = self.prims[self.prim_indices[node.start + j]]
+                    if !boxes_inside(p.bmin, p.bmax, node.bmin, node.bmax) {
+                        return false
+                    }
+                    j += 1
+                }
+            } else {
+                if node.left <= ni as int || node.right <= node.left {
+                    return false
+                }
+                if node.right >= (self.nodes.len() as int) {
+                    return false
+                }
+                let l = self.nodes[node.left]
+                let r = self.nodes[node.right]
+                if !boxes_inside(l.bmin, l.bmax, node.bmin, node.bmax) || !boxes_inside(r.bmin, r.bmax, node.bmin, node.bmax) {
+                    return false
+                }
+            }
+            ni += 1
+        }
+        covered == n
+    }
+
+    /// Closest hit; on equal t the lowest primitive id wins.
+    pub fn trace_closest(self, r: Ray) -> Hit {
+        let mut best_t = r.t_max
+        let mut best_id = -1
+        let mut best_u = 0.0
+        let mut best_v = 0.0
+        if self.nodes.len() == 0 {
+            return Hit { id: -1, t: r.t_max, u: 0.0, v: 0.0 }
+        }
+        let inv_d = safe_inv_dir(r.dir)
+        let mut stack: Vec<int> = [0]
+        while stack.len() > 0 {
+            let top = (stack.len() as int) - 1
+            let ni = stack[top]
+            let _ = stack.pop()
+            let node = self.nodes[ni]
+            if !box_hit(r.orig, inv_d, node.bmin, node.bmax, best_t) {
+                continue
+            }
+            if node.count > 0 {
+                let mut i = 0
+                while i < node.count {
+                    let pid = self.prim_indices[node.start + i]
+                    let res = intersect_tri(r.orig, r.dir, self.prims[pid], r.t_min)
+                    let t = res.0
+                    if t > 0.0 && t <= best_t {
+                        if t < best_t || best_id < 0 || pid < best_id {
+                            best_t = t
+                            best_id = pid
+                            best_u = res.1
+                            best_v = res.2
+                        }
+                    }
+                    i += 1
+                }
+            } else {
+                stack.push(node.right)
+                stack.push(node.left)
+            }
+        }
+        Hit { id: best_id, t: best_t, u: best_u, v: best_v }
+    }
+
+    /// Whether any primitive is hit with `t_min < t <= t_max`.
+    pub fn trace_any(self, r: Ray) -> bool {
+        if self.nodes.len() == 0 {
+            return false
+        }
+        let inv_d = safe_inv_dir(r.dir)
+        let mut stack: Vec<int> = [0]
+        while stack.len() > 0 {
+            let top = (stack.len() as int) - 1
+            let ni = stack[top]
+            let _ = stack.pop()
+            let node = self.nodes[ni]
+            if !box_hit(r.orig, inv_d, node.bmin, node.bmax, r.t_max) {
+                continue
+            }
+            if node.count > 0 {
+                let mut i = 0
+                while i < node.count {
+                    let pid = self.prim_indices[node.start + i]
+                    let res = intersect_tri(r.orig, r.dir, self.prims[pid], r.t_min)
+                    if res.0 > 0.0 && res.0 <= r.t_max {
+                        return true
+                    }
+                    i += 1
+                }
+            } else {
+                stack.push(node.right)
+                stack.push(node.left)
+            }
+        }
+        false
+    }
+
+    pub fn query_aabb(self, qmin: Vec3, qmax: Vec3) -> Vec<int> {
+        let mut out: Vec<int> = []
+        if self.nodes.len() == 0 {
+            return out
+        }
+        let mut stack: Vec<int> = [0]
+        while stack.len() > 0 {
+            let top = (stack.len() as int) - 1
+            let ni = stack[top]
+            let _ = stack.pop()
+            let node = self.nodes[ni]
+            if !boxes_overlap(node.bmin, node.bmax, qmin, qmax) {
+                continue
+            }
+            if node.count > 0 {
+                let mut i = 0
+                while i < node.count {
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
+                    if boxes_overlap(p.bmin, p.bmax, qmin, qmax) {
+                        out.push(pid)
+                    }
+                    i += 1
+                }
+            } else {
+                stack.push(node.right)
+                stack.push(node.left)
+            }
+        }
+        sorted_ids(out)
+    }
+
+    pub fn query_sphere(self, center: Vec3, radius: float) -> Vec<int> {
+        let mut out: Vec<int> = []
+        if self.nodes.len() == 0 {
+            return out
+        }
+        let rr = radius * radius
+        let mut stack: Vec<int> = [0]
+        while stack.len() > 0 {
+            let top = (stack.len() as int) - 1
+            let ni = stack[top]
+            let _ = stack.pop()
+            let node = self.nodes[ni]
+            if point_box_dist_sq(center, node.bmin, node.bmax) > rr {
+                continue
+            }
+            if node.count > 0 {
+                let mut i = 0
+                while i < node.count {
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
+                    if point_box_dist_sq(center, p.bmin, p.bmax) <= rr {
+                        out.push(pid)
+                    }
+                    i += 1
+                }
+            } else {
+                stack.push(node.right)
+                stack.push(node.left)
+            }
+        }
+        sorted_ids(out)
+    }
+
+    /// The primitive whose box is nearest the point (0 inside); the lowest id on equal distance.
+    pub fn query_nearest(self, point: Vec3) -> Nearest {
+        if self.nodes.len() == 0 {
+            return Nearest { id: -1, dist_sq: BIG }
+        }
+        let mut best_id = -1
+        let mut best_d = BIG
+        let mut stack: Vec<int> = [0]
+        while stack.len() > 0 {
+            let top = (stack.len() as int) - 1
+            let ni = stack[top]
+            let _ = stack.pop()
+            let node = self.nodes[ni]
+            if point_box_dist_sq(point, node.bmin, node.bmax) > best_d {
+                continue
+            }
+            if node.count > 0 {
+                let mut i = 0
+                while i < node.count {
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
+                    let d = point_box_dist_sq(point, p.bmin, p.bmax)
+                    if d < best_d || (d == best_d && (best_id < 0 || pid < best_id)) {
+                        best_d = d
+                        best_id = pid
+                    }
+                    i += 1
+                }
+            } else {
+                stack.push(node.right)
+                stack.push(node.left)
+            }
+        }
+        Nearest { id: best_id, dist_sq: best_d }
+    }
+
+    /// Primitives whose box is not entirely outside any plane (conservative at the box level).
+    pub fn query_frustum(self, planes: Vec<Plane>) -> Vec<int> {
+        let mut out: Vec<int> = []
+        if self.nodes.len() == 0 {
+            return out
+        }
+        let mut stack: Vec<int> = [0]
+        while stack.len() > 0 {
+            let top = (stack.len() as int) - 1
+            let ni = stack[top]
+            let _ = stack.pop()
+            let node = self.nodes[ni]
+            if box_outside(planes, node.bmin, node.bmax) {
+                continue
+            }
+            if node.count > 0 {
+                let mut i = 0
+                while i < node.count {
+                    let pid = self.prim_indices[node.start + i]
+                    let p = self.prims[pid]
+                    if !box_outside(planes, p.bmin, p.bmax) {
+                        out.push(pid)
+                    }
+                    i += 1
+                }
+            } else {
+                stack.push(node.right)
+                stack.push(node.left)
+            }
+        }
+        sorted_ids(out)
+    }
+}
+
+fn sah_bin(coord: float, cmin_a: float, ext: float) -> int {
+    let mut b = (((coord - cmin_a) / ext) * (SAH_BINS as float)) as int
+    if b >= SAH_BINS { b = SAH_BINS - 1 }
+    if b < 0 { b = 0 }
+    b
+}
+
+fn boxes_inside(imin: Vec3, imax: Vec3, omin: Vec3, omax: Vec3) -> bool {
+    imin.x >= omin.x && imin.y >= omin.y && imin.z >= omin.z && imax.x <= omax.x && imax.y <= omax.y && imax.z <= omax.z
+}
+
+impl RayQuery for CpuBvh {
+    fn closest_hit(self, ray: Ray) -> Hit {
+        self.trace_closest(ray)
+    }
+
+    fn any_hit(self, ray: Ray) -> bool {
+        self.trace_any(ray)
+    }
+
+    fn closest_hit_batch(self, rays: Vec<Ray>) -> Vec<Hit> {
+        let mut out: Vec<Hit> = []
+        let mut i = 0
+        while i < rays.len() {
+            out.push(self.trace_closest(rays[i]))
+            i += 1
+        }
+        out
+    }
+
+    fn any_hit_batch(self, rays: Vec<Ray>) -> Vec<bool> {
+        let mut out: Vec<bool> = []
+        let mut i = 0
+        while i < rays.len() {
+            out.push(self.trace_any(rays[i]))
+            i += 1
+        }
+        out
+    }
+}
+
+impl SpatialQuery for CpuBvh {
+    fn aabb(self, bmin: Vec3, bmax: Vec3) -> Vec<int> {
+        self.query_aabb(bmin, bmax)
+    }
+
+    fn sphere(self, center: Vec3, radius: float) -> Vec<int> {
+        self.query_sphere(center, radius)
+    }
+
+    fn nearest(self, point: Vec3) -> Nearest {
+        self.query_nearest(point)
+    }
+
+    fn frustum(self, planes: Vec<Plane>) -> Vec<int> {
+        self.query_frustum(planes)
+    }
+}

@@ -89,10 +89,27 @@ pub fn signed(x: f64, decimals: int) -> string {
     "+${body}"
 }
 
+/// A markdown cell: `|` is escaped and a line break becomes `<br>`, so one cell stays one cell on one line.
+fn escape_cell(text: string) -> string {
+    text.replace("|", "\\|").replace("\r\n", "<br>").replace("\n", "<br>")
+}
+
+/// One markdown row with exactly `columns` cells: short rows are padded with empty cells, extras are dropped.
+fn markdown_row(cells: Vec<string>, columns: int) -> string {
+    let mut out = Vec::new()
+    let mut i = 0
+    while i < columns {
+        out.push(if i < cells.len() { escape_cell(cells[i]) } else { "" })
+        i = i + 1
+    }
+    "| ${out.join(" | ")} |"
+}
+
 /// A GitHub-flavoured markdown table: `| a | b |`, then `|---|---:|` (right-aligned columns end in `:`).
+/// Cells are escaped (`|` becomes `\|`, line breaks become `<br>`) and every row has one cell per header.
 pub fn markdown(t: Table) -> string {
     let mut lines = Vec::new()
-    lines.push("| ${t.headers.join(" | ")} |")
+    lines.push(markdown_row(t.headers, t.headers.len() as int))
     let mut seps = Vec::new()
     let mut i = 0
     while i < t.headers.len() {
@@ -101,7 +118,7 @@ pub fn markdown(t: Table) -> string {
     }
     lines.push("|${seps.join("|")}|")
     for row in t.rows {
-        lines.push("| ${row.join(" | ")} |")
+        lines.push(markdown_row(row, t.headers.len() as int))
     }
     lines.join("\n")
 }

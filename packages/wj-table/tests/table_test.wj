@@ -40,3 +40,13 @@ fn test_fixed_matches_python_formatting() {
     assert_eq(signed(1.25, 1), "+1.2")
     assert_eq(signed(-1.0, 1), "-1.0")
 }
+
+fn test_markdown_escapes_pipes_and_line_breaks() {
+    let t = add_row(new(["a", "b"]), ["x|y", "one\ntwo"])
+    assert_eq(markdown(t), "| a | b |\n|---|---|\n| x\\|y | one<br>two |")
+}
+
+fn test_markdown_rows_have_one_cell_per_header() {
+    let t = add_row(add_row(new(["a", "b"]), ["only"]), ["1", "2", "3"])
+    assert_eq(markdown(t), "| a | b |\n|---|---|\n| only |  |\n| 1 | 2 |")
+}

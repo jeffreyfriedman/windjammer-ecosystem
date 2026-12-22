@@ -1,0 +1,149 @@
+//! A conformance suite for `RayQuery` and `SpatialQuery` adapters. Build the adapter over
+//! `conformance_tris()` (leaf size 1, so the tie scene spans two leaves; the ids are the array indices),
+//! then pass it to `ray_conformance` or `spatial_conformance`. A failed expectation is an assertion failure.
+//!
+//! Every coordinate is a small dyadic number, so the expected `t` values are exact on any device whose
+//! float math is exact for these operations. An adapter on a device with relaxed math should compare `t`
+//! with a tolerance instead of using this suite's exact checks.
+use crate::plane
+use crate::new_ray
+use crate::new_ray_span
+use crate::tri
+use crate::vec3
+use crate::Hit
+use crate::Nearest
+use crate::Plane
+use crate::Ray
+use crate::RayQuery
+use crate::SpatialQuery
+use crate::Tri
+use crate::Vec3
+
+/// Leaf size to build the adapter with.
+pub fn conformance_leaf_size() -> int {
+    1
+}
+
+/// The scene. Ids 0 and 1 are coplanar and overlap around (1.25, 0.25, 0), id 1 further left, so a
+/// downward ray there ties at t = 1 and the lowest id (0) must win however the traversal orders them.
+pub fn conformance_tris() -> Vec<Tri> {
+    let mut v: Vec<Tri> = []
+    v.push(tri(vec3(1.0, 0.0, 0.0), vec3(3.0, 0.0, 0.0), vec3(1.0, 2.0, 0.0)))
+    v.push(tri(vec3(0.0, 0.0, 0.0), vec3(2.0, 0.0, 0.0), vec3(0.0, 2.0, 0.0)))
+    v.push(tri(vec3(-1.0, -1.0, -2.0), vec3(7.0, -1.0, -2.0), vec3(-1.0, 7.0, -2.0)))
+    v.push(tri(vec3(10.0, 0.0, 0.0), vec3(12.0, 0.0, 0.0), vec3(10.0, 2.0, 0.0)))
+    v.push(tri(vec3(10.0, 0.0, -3.0), vec3(12.0, 0.0, -3.0), vec3(10.0, 2.0, -3.0)))
+    v.push(tri(vec3(20.0, 20.0, 20.0), vec3(22.0, 20.0, 20.0), vec3(20.0, 22.0, 20.0)))
+    v
+}
+
+fn down() -> Vec3 {
+    vec3(0.0, 0.0, -1.0)
+}
+
+fn up() -> Vec3 {
+    vec3(0.0, 0.0, 1.0)
+}
+
+fn expect_ids(got: Vec<int>, want: Vec<int>, what: string) {
+    assert_eq(got.len(), want.len(), what)
+    let mut i = 0
+    while i < want.len() {
+        assert_eq(got[i], want[i], what)
+        i += 1
+    }
+}
+
+fn expect_hit(h: Hit, id: int, t: float, what: string) {
+    assert_eq(h.id, id, what)
+    if id >= 0 {
+        assert_eq(h.t, t, what)
+    }
+}
+
+/// The ray port: closest hit with the tie-break, spans, any hit, and batches equal to single calls.
+pub fn ray_conformance(q: Box<dyn RayQuery>) {
+    // The tie: ids 0 and 1 both answer t = 1 from above and from below; id 0 wins.
+    expect_hit(q.closest_hit(new_ray(vec3(1.25, 0.25, 1.0), down())), 0, 1.0, "tie from above")
+    expect_hit(q.closest_hit(new_ray(vec3(1.25, 0.25, -1.0), up())), 0, 1.0, "tie from below")
+
+    // Only id 1 covers (0.25, 0.25).
+    expect_hit(q.closest_hit(new_ray(vec3(0.25, 0.25, 1.0), down())), 1, 1.0, "only id 1")
+
+    // Two layers at x = 10: id 3 at t = 1, then id 4 at t = 4.
+    expect_hit(q.closest_hit(new_ray(vec3(10.25, 0.25, 1.0), down())), 3, 1.0, "near layer")
+    expect_hit(q.closest_hit(new_ray_span(vec3(10.25, 0.25, 1.0), down(), 1.5, 1000.0)), 4, 4.0, "t_min skips the near layer")
+    expect_hit(q.closest_hit(new_ray_span(vec3(10.25, 0.25, 1.0), down(), 0.0, 3.0)), 3, 1.0, "t_max keeps the near layer")
+    expect_hit(q.closest_hit(new_ray_span(vec3(10.25, 0.25, 1.0), down(), 1.5, 3.0)), -1, 0.0, "nothing between 1.5 and 3")
+
+    // The nearer of the two big planes: from above at (1.25, 0.25) the z = 0 tie comes first, but from
+    // x = 3.5 (outside ids 0 and 1) only id 2 (z = -2) is below.
+    expect_hit(q.closest_hit(new_ray(vec3(3.5, 0.25, 1.0), down())), 2, 3.0, "far plane only")
+
+    // A miss.
+    expect_hit(q.closest_hit(new_ray(vec3(100.0, 100.0, 1.0), down())), -1, 0.0, "miss")
+
+    // Any hit.
+    assert(q.any_hit(new_ray(vec3(1.25, 0.25, 1.0), down())), "any: tie ray hits")
+    assert(!q.any_hit(new_ray(vec3(100.0, 100.0, 1.0), down())), "any: miss")
+    assert(!q.any_hit(new_ray_span(vec3(10.25, 0.25, 1.0), down(), 0.0, 0.5)), "any: t_max before the surface")
+    assert(q.any_hit(new_ray_span(vec3(10.25, 0.25, 1.0), down(), 0.0, 1.5)), "any: t_max past the surface")
+    assert(q.any_hit(new_ray_span(vec3(10.25, 0.25, 1.0), down(), 1.5, 1000.0)), "any: t_min skips only the near layer")
+
+    // Batches answer exactly what the single calls answer, in order.
+    let mut rays: Vec<Ray> = []
+    rays.push(new_ray(vec3(1.25, 0.25, 1.0), down()))
+    rays.push(new_ray(vec3(0.25, 0.25, 1.0), down()))
+    rays.push(new_ray(vec3(10.25, 0.25, 1.0), down()))
+    rays.push(new_ray(vec3(100.0, 100.0, 1.0), down()))
+    let hits = q.closest_hit_batch(rays)
+    let flags = q.any_hit_batch(rays)
+    assert_eq(hits.len(), 4, "batch size")
+    assert_eq(flags.len(), 4, "any batch size")
+    let mut i = 0
+    while i < 4 {
+        let one = q.closest_hit(rays[i])
+        assert_eq(hits[i].id, one.id, "batch id")
+        assert_eq(hits[i].t, one.t, "batch t")
+        assert_eq(flags[i], q.any_hit(rays[i]), "any batch flag")
+        i += 1
+    }
+    assert_eq(hits[0].id, 0, "batch keeps the tie-break")
+}
+
+fn box_planes(x0: float, x1: float, y0: float, y1: float, z0: float, z1: float) -> Vec<Plane> {
+    let mut p: Vec<Plane> = []
+    p.push(plane(1.0, 0.0, 0.0, 0.0 - x0))
+    p.push(plane(-1.0, 0.0, 0.0, x1))
+    p.push(plane(0.0, 1.0, 0.0, 0.0 - y0))
+    p.push(plane(0.0, -1.0, 0.0, y1))
+    p.push(plane(0.0, 0.0, 1.0, 0.0 - z0))
+    p.push(plane(0.0, 0.0, -1.0, z1))
+    p
+}
+
+/// The spatial port over the primitives' bounding boxes. Id lists are ascending.
+pub fn spatial_conformance(q: Box<dyn SpatialQuery>) {
+    expect_ids(q.aabb(vec3(-0.5, -0.5, -0.5), vec3(0.5, 0.5, 0.5)), [1], "aabb: one box")
+    expect_ids(q.aabb(vec3(0.0, 0.0, -3.0), vec3(2.5, 1.0, 0.5)), [0, 1, 2], "aabb: three, ascending")
+    expect_ids(q.aabb(vec3(2.0, 0.0, 0.0), vec3(2.5, 1.0, 0.5)), [0, 1], "aabb: touching counts")
+    expect_ids(q.aabb(vec3(50.0, 50.0, 50.0), vec3(51.0, 51.0, 51.0)), [], "aabb: empty")
+
+    let c = vec3(11.0, 1.0, -1.5)
+    expect_ids(q.sphere(c, 1.6), [3, 4], "sphere: inside")
+    expect_ids(q.sphere(c, 1.5), [3, 4], "sphere: touching counts")
+    expect_ids(q.sphere(c, 1.4), [], "sphere: short")
+
+    let n1 = q.nearest(vec3(11.0, 1.0, -1.0))
+    assert_eq(n1.id, 3, "nearest: id")
+    assert_eq(n1.dist_sq, 1.0, "nearest: distance")
+    let n2 = q.nearest(vec3(1.5, 1.0, 0.0))
+    assert_eq(n2.id, 0, "nearest: inside two boxes, lowest id")
+    assert_eq(n2.dist_sq, 0.0, "nearest: inside is 0")
+
+    expect_ids(q.frustum(box_planes(0.0, 2.5, 0.0, 1.0, -3.0, 0.5)), [0, 1, 2], "frustum: box of planes")
+    expect_ids(q.frustum(box_planes(-0.5, 0.5, -0.5, 0.5, -0.5, 0.5)), [1], "frustum: small box")
+    let mut half: Vec<Plane> = []
+    half.push(plane(1.0, 0.0, 0.0, -9.0))
+    expect_ids(q.frustum(half), [3, 4, 5], "frustum: one half-space")
+}

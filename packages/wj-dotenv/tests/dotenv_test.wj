@@ -48,14 +48,14 @@ fn test_parse_ignores_lines_without_equals() {
 }
 
 fn test_load_missing_file_is_err() {
-    match load("${env::temp_dir()}/wj-dotenv-does-not-exist-xyz.env") {
+    match load("${env::get_or("TMPDIR", "/tmp")}/wj-dotenv-does-not-exist-xyz.env") {
         Ok(_) => assert(false, "missing file must be Err"),
         Err(_) => {},
     }
 }
 
 fn test_load_reads_file() {
-    let path = "${env::temp_dir()}/wj-dotenv-test-load.env"
+    let path = "${env::get_or("TMPDIR", "/tmp")}/wj-dotenv-test-load.env"
     match fs.write(path, "APP=ecosystem\n") {
         Ok(_) => {},
         Err(_) => assert(false, "write fixture failed"),
@@ -184,4 +184,30 @@ fn test_require_blank() {
         Ok(_) => assert(false, "present must Err"),
         Err(msg) => assert(strings.contains(msg, "blank"), "mentions blank"),
     }
+}
+
+@test
+fn test_export_prefix_is_dropped() {
+    let map = parse("export HOST=localhost\nexport   PORT=8080\n")
+    assert_eq(get_or(map, "HOST", "none"), "localhost")
+    assert_eq(get_or(map, "PORT", "none"), "8080")
+    assert(!has(map, "export HOST"), "the prefix is not part of the key")
+}
+
+@test
+fn test_quoted_values_lose_their_quotes() {
+    let map = parse("A=\"hello world\"\nB='single # kept'\nC=\"has=equals\"\nD=\"\"\nE=\"unbalanced\n")
+    assert_eq(get_or(map, "A", "none"), "hello world")
+    assert_eq(get_or(map, "B", "none"), "single # kept")
+    assert_eq(get_or(map, "C", "none"), "has=equals")
+    assert_eq(get_or(map, "D", "none"), "")
+    assert_eq(get_or(map, "E", "none"), "\"unbalanced")
+}
+
+@test
+fn test_inline_comment_ends_an_unquoted_value() {
+    let map = parse("PORT=8080 # the port\nURL=http://x/#frag\nQ=\"a # b\" # note\n")
+    assert_eq(get_or(map, "PORT", "none"), "8080")
+    assert_eq(get_or(map, "URL", "none"), "http://x/#frag")
+    assert_eq(get_or(map, "Q", "none"), "a # b")
 }

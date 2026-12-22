@@ -82,7 +82,7 @@ fn test_is_hidden_name() {
 }
 
 fn test_walk_lists_files_and_dirs() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-list"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-list"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -101,7 +101,7 @@ fn test_walk_lists_files_and_dirs() {
 }
 
 fn test_walk_files_skips_directories() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-files"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-files"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -122,7 +122,7 @@ fn test_walk_files_skips_directories() {
 }
 
 fn test_walk_dirs_skips_files() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-dirs"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-dirs"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -142,7 +142,7 @@ fn test_walk_dirs_skips_files() {
 }
 
 fn test_walk_files_with_suffix() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-suffix"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-suffix"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -158,14 +158,14 @@ fn test_walk_files_with_suffix() {
 }
 
 fn test_walk_missing_root_errors() {
-    match walk("${env::temp_dir()}/wj-fs-walk-does-not-exist-xyz") {
+    match walk("${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-does-not-exist-xyz") {
         Ok(_) => assert(false, "expected Err"),
         Err(msg) => assert(msg.len() > 0, "error message"),
     }
 }
 
 fn test_walk_files_skip_hidden_excludes_dotfiles() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-skip-hidden"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-skip-hidden"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -194,7 +194,7 @@ fn basename(path: string) -> string {
 }
 
 fn test_count_files() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-count"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-count"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -203,7 +203,7 @@ fn test_count_files() {
         Ok(n) => assert_eq(n, 4),
         Err(_) => assert(false, "count_files failed"),
     }
-    match count_files("${env::temp_dir()}/wj-fs-walk-does-not-exist-xyz") {
+    match count_files("${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-does-not-exist-xyz") {
         Ok(_) => assert(false, "expected Err"),
         Err(msg) => assert(msg.len() > 0, "error message"),
     }
@@ -211,7 +211,7 @@ fn test_count_files() {
 }
 
 fn test_has_files() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-has"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-has"
     match setup_tree(root) {
         Ok(_) => {},
         Err(_) => assert(false, "setup failed"),
@@ -220,7 +220,7 @@ fn test_has_files() {
         Ok(yes) => assert(yes, "tree has files"),
         Err(_) => assert(false, "has_files failed"),
     }
-    match has_files("${env::temp_dir()}/wj-fs-walk-does-not-exist-xyz") {
+    match has_files("${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-does-not-exist-xyz") {
         Ok(_) => assert(false, "expected Err"),
         Err(msg) => assert(msg.len() > 0, "error message"),
     }
@@ -229,7 +229,7 @@ fn test_has_files() {
 
 fn test_count_dirs_and_has_dirs() {
     // Unique root — parallel tests share /tmp and must not collide under ENOSPC.
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-dirs-solo"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-dirs-solo"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -246,7 +246,7 @@ fn test_count_dirs_and_has_dirs() {
 }
 
 fn test_count_entries_and_has_entries() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-entries-solo"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-entries-solo"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -263,7 +263,7 @@ fn test_count_entries_and_has_entries() {
 }
 
 fn test_visible_suffix_and_empty_tree() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-visible-solo"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-visible-solo"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -281,7 +281,7 @@ fn test_visible_suffix_and_empty_tree() {
         Err(e) => assert(false, "is_empty_tree: ${e}"),
     }
     teardown_tree(root)
-    let empty_root = "${env::temp_dir()}/wj-fs-walk-empty-solo"
+    let empty_root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-empty-solo"
     match fs.create_dir_all(empty_root) {
         Ok(_) => {},
         Err(_) => assert(false, "create empty"),
@@ -294,9 +294,9 @@ fn test_visible_suffix_and_empty_tree() {
 }
 
 fn test_basename_of_and_require_files() {
-    assert_eq(basename_of("${env::temp_dir()}/a.txt"), "a.txt")
+    assert_eq(basename_of("${env::get_or("TMPDIR", "/tmp")}/a.txt"), "a.txt")
     assert_eq(basename_of("plain"), "plain")
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-require-solo"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-require-solo"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -306,7 +306,7 @@ fn test_basename_of_and_require_files() {
         Err(e) => assert(false, "require_files: ${e}"),
     }
     teardown_tree(root)
-    let empty_root = "${env::temp_dir()}/wj-fs-walk-empty-require-solo"
+    let empty_root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-empty-require-solo"
     match fs.create_dir_all(empty_root) {
         Ok(_) => {},
         Err(_) => assert(false, "create empty"),
@@ -319,7 +319,7 @@ fn test_basename_of_and_require_files() {
 }
 
 fn test_require_dirs() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-require-dirs"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-require-dirs"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -329,7 +329,7 @@ fn test_require_dirs() {
         Err(e) => assert(false, "require_dirs: ${e}"),
     }
     teardown_tree(root)
-    let empty_root = "${env::temp_dir()}/wj-fs-walk-empty-require-dirs"
+    let empty_root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-empty-require-dirs"
     match fs.create_dir_all(empty_root) {
         Ok(_) => {},
         Err(_) => assert(false, "create empty"),
@@ -342,7 +342,7 @@ fn test_require_dirs() {
 }
 
 fn test_require_empty_tree() {
-    let empty_root = "${env::temp_dir()}/wj-fs-walk-empty-require-tree"
+    let empty_root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-empty-require-tree"
     match fs.create_dir_all(empty_root) {
         Ok(_) => {},
         Err(_) => assert(false, "create empty"),
@@ -352,7 +352,7 @@ fn test_require_empty_tree() {
         Err(e) => assert(false, "empty tree: ${e}"),
     }
     teardown_tree(empty_root)
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-require-empty"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-require-empty"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -376,7 +376,7 @@ fn test_require_hidden() {
 }
 
 fn test_require_entries() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-require-entries"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-require-entries"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -386,7 +386,7 @@ fn test_require_entries() {
         Err(e) => assert(false, "require_entries: ${e}"),
     }
     teardown_tree(root)
-    let empty_root = "${env::temp_dir()}/wj-fs-walk-empty-require-entries"
+    let empty_root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-empty-require-entries"
     match fs.create_dir_all(empty_root) {
         Ok(_) => {},
         Err(_) => assert(false, "create empty"),
@@ -399,7 +399,7 @@ fn test_require_entries() {
 }
 
 fn test_require_suffix() {
-    let root = "${env::temp_dir()}/wj-fs-walk-tree-require-suffix"
+    let root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-tree-require-suffix"
     match setup_tree(root) {
         Ok(_) => {},
         Err(e) => assert(false, "setup failed: ${e}"),
@@ -409,7 +409,7 @@ fn test_require_suffix() {
         Err(e) => assert(false, "require_suffix: ${e}"),
     }
     teardown_tree(root)
-    let empty_root = "${env::temp_dir()}/wj-fs-walk-empty-require-suffix"
+    let empty_root = "${env::get_or("TMPDIR", "/tmp")}/wj-fs-walk-empty-require-suffix"
     match fs.create_dir_all(empty_root) {
         Ok(_) => {},
         Err(_) => assert(false, "create empty"),

@@ -20,6 +20,8 @@ lto = true
 
 [capabilities]
 net.listen = ["0.0.0.0"]
+fs.read = ["./**"]
+fs.write = ["./**"]
 env.read = ["PORT", "TASKFLOW_JWT_SECRET", "TASKFLOW_RATE_LIMIT"]
 
 [capabilities.dependencies.wj_migrate]

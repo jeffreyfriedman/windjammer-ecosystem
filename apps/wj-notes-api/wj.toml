@@ -35,7 +35,8 @@ lto = true
 
 [capabilities]
 net.listen = ["0.0.0.0"]
-env.read = ["CORS_ORIGIN", "LOG_LEVEL", "MAX_BODY_LEN", "MAX_TITLE_LEN", "PORT", "PUBLIC_BASE_URL", "RATE_LIMIT", "RATE_WINDOW", "RATE_WINDOW_MS"]
+fs.read = ["./.env"]
+env.read = ["RUST_LOG", "CORS_ORIGIN", "LOG_LEVEL", "MAX_BODY_LEN", "MAX_TITLE_LEN", "PORT", "PUBLIC_BASE_URL", "RATE_LIMIT", "RATE_WINDOW", "RATE_WINDOW_MS"]
 
 [capabilities.dependencies.wj_dotenv]
 fs.read = ["./.env"]

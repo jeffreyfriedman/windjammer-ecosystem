@@ -17,7 +17,8 @@ println("cpu ${t.user + t.sys}s")
 - `capture(program, args)` - `Output { status, stdout, stderr }`; a non-zero exit is data, not an error
 - `sh(command)`, `sh_in(dir, command)`, `quote(text)` - shell command lines with safe quoting
 - `timed(program, args)` - `Timed { output, user, sys }` from `/usr/bin/time -p` (10 ms resolution)
-- `load_avg()`, `parse_load(text)` - the 1-minute load average
+- `load_avg()`, `load_avgs()` - the machine load: `uptime` on macOS and Linux, a 5-second CIM sample on Windows; Err when it cannot be read (never 0)
+- `parse_loads(text)`, `parse_windows_load(text)` - the figures in a reader's output, or Err
 - `git_toplevel(dir)`, `git_ls_files(dir, pathspecs)`, `git_changed(dir)`
 
 Scripts that use it declare the programs they run, for example `process = ["git", "sh"]` under `[capabilities]` in `wj.toml`.

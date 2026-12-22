@@ -52,7 +52,8 @@ fn parse_rule(line: string) -> Rule {
     // A backslash makes a leading `#` or `!` and a trailing space literal; the glob matcher has no escapes.
     if body.starts_with("\\#") || body.starts_with("\\!") {
         body = strings.substring(body, 1, body.len())
-    } else if body.ends_with("\\ ") {
+    }
+    if body.ends_with("\\ ") {
         body = "${strings.substring(body, 0, body.len() - 2)} "
     }
     let mut negated = false
@@ -87,12 +88,26 @@ fn basename(path: string) -> string {
 }
 
 fn rule_matches(rule: Rule, path: string) -> bool {
-    // `dir/**` matches everything inside `dir`, never `dir` itself, so `!dir/keep` can still re-include.
+    // `dir/**` matches everything inside a directory that `dir` matches, never that directory itself,
+    // so `!dir/keep` can still re-include. `dir` is a glob (`build*`), so test each proper ancestor
+    // of the path against it instead of comparing lengths.
     if rule.pattern.ends_with("/**") {
-        let head = strings.substring(rule.pattern, 0, rule.pattern.len() - 2)
-        if path.len() <= head.len() {
-            return false
+        let head = strings.substring(rule.pattern, 0, rule.pattern.len() - 3)
+        let parts: Vec<string> = path.split("/").collect()
+        let mut prefix = ""
+        let mut i = 0
+        while i + 1 < parts.len() {
+            if i == 0 {
+                prefix = parts[0]
+            } else {
+                prefix = "${prefix}/${parts[i]}"
+            }
+            if is_match(head, prefix) {
+                return true
+            }
+            i = i + 1
         }
+        return false
     }
     if rule.anchored {
         return is_match(rule.pattern, path)

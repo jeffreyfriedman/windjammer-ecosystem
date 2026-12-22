@@ -137,3 +137,19 @@ fn test_escaped_hash_and_bang_are_literal_names() {
     assert(!bang[0].negated, "backslash-bang is not a negation")
     assert(is_ignored(bang, "!wow", false), "backslash-bang names a file")
 }
+
+@test
+fn test_double_star_suffix_with_wildcard_head_does_not_match_the_dir_itself() {
+    let rules = parse("build*/**\n!build-xyz/keep.txt\n")
+    assert(!is_ignored(rules, "build-xyz", true), "the matched directory itself is not ignored")
+    assert(is_ignored(rules, "build-xyz/a/b.txt", false), "files inside are ignored")
+    assert(!is_ignored(rules, "build-xyz/keep.txt", false), "a re-include inside still works")
+    assert(is_ignored(rules, "build/x.o", false), "a plain-prefix directory contents are ignored")
+}
+
+@test
+fn test_escaped_hash_and_escaped_trailing_space_combine() {
+    let rules = parse("\\#a\\ \n")
+    assert_eq(rules[0].pattern, "#a ")
+    assert(is_ignored(rules, "#a ", false), "no stray backslash is left in the name")
+}

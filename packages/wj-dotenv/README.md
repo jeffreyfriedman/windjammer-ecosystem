@@ -14,6 +14,8 @@ let from_file = load(".env")?
 - Blank lines and `#` comments are skipped
 - Keys and values are trimmed
 - Values may contain `=`
+- A leading `export ` is dropped from the key
+- A value in matching single or double quotes loses the quotes and may contain ` #`; an unquoted value ends at the first ` #` (trailing comment)
 
 ## Layout
 

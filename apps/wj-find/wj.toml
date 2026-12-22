@@ -13,3 +13,6 @@ wj_gitignore = { path = "../../packages/wj-gitignore/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+fs.read = ["./**"]

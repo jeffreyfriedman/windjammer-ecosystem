@@ -12,7 +12,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # The compiler commit CI builds (full SHA; must exist on the remote). wj.toml pins the same compiler by its source key (survives history rewrites); the build jobs check it against the built wj. Bump both together, deliberately.
-  WINDJAMMER_REF: e9be460d4903e40cea2583a53eba98a895617d73
+  WINDJAMMER_REF: e5ff0242b0971a5f634f142859aa5f495814b48c
 
 jobs:
   pin-check:

@@ -32,3 +32,6 @@ wj_regex = { path = "../../packages/wj-regex/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+env.read = ["CORS_ORIGIN", "LOG_LEVEL", "MAX_BODY_LEN", "MAX_TITLE_LEN", "PORT", "PUBLIC_BASE_URL", "RATE_LIMIT", "RATE_WINDOW", "RATE_WINDOW_MS"]

@@ -12,3 +12,6 @@ wj_headers = { path = "../../packages/wj-headers/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+env.read = ["PORT", "PROXY_LOG_MAX", "PROXY_RATE_LIMIT", "PROXY_STRIP_PREFIX", "PROXY_UPSTREAM", "PROXY_WINDOW_MS"]

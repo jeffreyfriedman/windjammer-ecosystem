@@ -14,3 +14,6 @@ wj_validate = { path = "../../packages/wj-validate/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+env.read = ["CORS_ORIGIN", "PORT", "WEBHOOK_SECRET", "WEBHOOK_MAX_EVENT_LEN", "WEBHOOK_MAX_ID_LEN"]

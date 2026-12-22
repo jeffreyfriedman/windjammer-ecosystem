@@ -17,3 +17,6 @@ wj_querystring = { path = "../../packages/wj-querystring/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+env.read = ["PORT", "TASKFLOW_JWT_SECRET", "TASKFLOW_RATE_LIMIT"]

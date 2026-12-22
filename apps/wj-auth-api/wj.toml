@@ -29,3 +29,14 @@ wj_log = { path = "../../packages/wj-log/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+net.listen = ["0.0.0.0"]
+fs.read = ["./.env"]
+env.read = ["RUST_LOG", "CORS_ORIGIN", "JWT_SECRET", "JWT_TTL", "JWT_TTL_SECS", "LOG_LEVEL", "MAX_PASSWORD_LEN", "MAX_USERNAME_LEN", "MIN_PASSWORD_LEN", "PORT", "RATE_LIMIT", "TENANT_SLUG", "WINDOW", "WINDOW_MS"]
+
+[capabilities.dependencies.wj_dotenv]
+fs.read = ["./.env"]
+
+[capabilities.dependencies.wj_log]
+env.read = ["RUST_LOG"]

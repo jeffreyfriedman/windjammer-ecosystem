@@ -12,3 +12,9 @@ wj_headers = { path = "../../packages/wj-headers/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+net.listen = ["0.0.0.0"]
+# Deployers: replace `true` with your upstream host (the PROXY_UPSTREAM host).
+net.connect = true
+env.read = ["PORT", "PROXY_LOG_MAX", "PROXY_RATE_LIMIT", "PROXY_STRIP_PREFIX", "PROXY_UPSTREAM", "PROXY_WINDOW_MS"]

@@ -12,3 +12,8 @@ wj_path = { path = "../../packages/wj-path/build" }
 [profile.release]
 opt-level = 3
 lto = true
+
+[capabilities]
+env.read = ["TODO_FILE", "TODO_MAX_TITLE_LEN"]
+fs.read = ["./**"]
+fs.write = ["./**"]

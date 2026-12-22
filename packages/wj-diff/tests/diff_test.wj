@@ -11,6 +11,11 @@ fn next(seed: int) -> int {
     (seed * 1103515245 + 12345) % 2147483648
 }
 
+/// Whether the patch from `a` to `b`, applied to `a`, gives exactly `b`.
+fn round_trips(a: string, b: string, context: int) -> bool {
+    apply(unified(a, b, "a", "b", context), a) == Ok(b)
+}
+
 fn gen_text(seed: int, max_lines: int) -> string {
     let mut s = next(seed)
     let count = s % (max_lines + 1)
@@ -68,9 +73,9 @@ fn test_unified_splits_distant_changes_into_hunks() {
 fn test_apply_round_trips_known_cases() {
     let a = "a\nb\nc\n"
     let b = "a\nc\nd\n"
-    assert_eq(apply(unified(a, b, "a", "b", 3), a).unwrap(), b)
-    assert_eq(apply(unified("", b, "a", "b", 3), "").unwrap(), b)
-    assert_eq(apply(unified(a, "", "a", "b", 3), a).unwrap(), "")
+    assert(round_trips(a, b, 3))
+    assert(round_trips("", b, 3))
+    assert(round_trips(a, "", 3))
 }
 
 @test
@@ -93,13 +98,13 @@ fn test_missing_final_newline_is_a_change() {
     let mark = "\\ No newline at end of file\n"
     let added = unified("a\nb", "a\nb\n", "a", "b", 3)
     assert_eq(added, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n${mark}+b\n")
-    assert_eq(apply(added, "a\nb").unwrap(), "a\nb\n")
+    assert_eq(apply(added, "a\nb"), Ok("a\nb\n"))
     let removed = unified("a\nb\n", "a\nb", "a", "b", 3)
     assert_eq(removed, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+b\n${mark}")
-    assert_eq(apply(removed, "a\nb\n").unwrap(), "a\nb")
+    assert_eq(apply(removed, "a\nb\n"), Ok("a\nb"))
     let both = unified("a\nb", "c\nb", "a", "b", 3)
     assert_eq(both, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n+c\n b\n${mark}")
-    assert_eq(apply(both, "a\nb").unwrap(), "c\nb")
+    assert_eq(apply(both, "a\nb"), Ok("c\nb"))
     assert_eq(unified("a\nb", "a\nb", "a", "b", 3), "")
 }
 
@@ -121,18 +126,18 @@ fn test_apply_checks_the_final_newline_of_the_original() {
 fn test_apply_accepts_what_diff_u_writes() {
     // `diff -u` puts a tab and a time after each name, and `-p` puts the enclosing function after the header
     let patch = "--- a.c\t2026-01-02 03:04:05\n+++ b.c\t2026-01-02 03:04:06\n@@ -1,2 +1 @@ int main(void)\n x\n-y\n"
-    assert_eq(apply(patch, "x\ny\nz\n").unwrap(), "x\nz\n")
+    assert_eq(apply(patch, "x\ny\nz\n"), Ok("x\nz\n"))
     // lines that look like headers are read by the counts of their hunk
     let dashes = unified("-- a\nk\n", "++ b\nk\n", "a", "b", 3)
     assert_eq(dashes, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n--- a\n+++ b\n k\n")
-    assert_eq(apply(dashes, "-- a\nk\n").unwrap(), "++ b\nk\n")
+    assert_eq(apply(dashes, "-- a\nk\n"), Ok("++ b\nk\n"))
 }
 
 @test
 fn test_apply_refuses_a_hunk_that_does_not_match_its_counts() {
     let head = "--- a\n+++ b\n"
     let src = "a\nb\nc\n"
-    assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n b\n c\n", src).unwrap(), "z\nb\nc\n")
+    assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n b\n c\n", src), Ok("z\nb\nc\n"))
     // cut short at the end of the patch, or by the next hunk
     assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n", src).is_err(), true)
     assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n b\n", src).is_err(), true)
@@ -151,9 +156,9 @@ fn test_apply_refuses_a_hunk_that_does_not_match_its_counts() {
 @test
 fn test_apply_checks_where_a_hunk_says_it_starts() {
     let src = "a\nb\nc\n"
-    assert_eq(apply("@@ -2 +2 @@\n-b\n+z\n", src).unwrap(), "a\nz\nc\n")
+    assert_eq(apply("@@ -2 +2 @@\n-b\n+z\n", src), Ok("a\nz\nc\n"))
     assert_eq(apply("@@ -2 +3 @@\n-b\n+z\n", src).is_err(), true)
-    assert_eq(apply("@@ -1 +0,0 @@\n-a\n@@ -3 +2 @@\n-c\n+y\n", src).unwrap(), "b\ny\n")
+    assert_eq(apply("@@ -1 +0,0 @@\n-a\n@@ -3 +2 @@\n-c\n+y\n", src), Ok("b\ny\n"))
     assert_eq(apply("@@ -1 +0,0 @@\n-a\n@@ -3 +3 @@\n-c\n+y\n", src).is_err(), true)
     assert_eq(apply("@@ -1 +1,0 @@\n-a\n", src).is_err(), true)
     // before the end of the hunk ahead of it, and past the end of the original
@@ -163,10 +168,9 @@ fn test_apply_checks_where_a_hunk_says_it_starts() {
 
 @test
 fn test_apply_refuses_a_malformed_hunk_header() {
-    assert_eq(apply("@@ -1 +1 @@\n-a\n+z\n", "a\n").unwrap(), "z\n")
+    assert_eq(apply("@@ -1 +1 @@\n-a\n+z\n", "a\n"), Ok("z\n"))
     for header in ["@@ -1 +1", "@@ -1 @@", "@@ 1 +1 @@", "@@ -1 1 @@", "@@ -0 +1 @@", "@@ -1, +1 @@", "@@ -1,1,1 +1 @@", "@@ -+1 +1 @@", "@@ -1,-1 +1 @@", "@@ -x +1 @@", "@@ -99999999999999999999 +1 @@", "@@ -1 +1 @@x"] {
-        let refused = apply("${header}\n-a\n+z\n", "a\n").unwrap_err()
-        assert_eq(refused, "line 1: bad hunk header '${header}'")
+        assert_eq(apply("${header}\n-a\n+z\n", "a\n"), Err("line 1: bad hunk header '${header}'"))
     }
 }
 
@@ -174,13 +178,13 @@ fn test_apply_refuses_a_malformed_hunk_header() {
 fn test_text_beyond_ascii_round_trips() {
     let a = "né\n日本\nß"
     let b = "né\n日本語\nß\n"
-    assert_eq(apply(unified(a, b, "a", "b", 1), a).unwrap(), b)
-    assert_eq(apply(unified(b, a, "b", "a", 0), b).unwrap(), a)
+    assert(round_trips(a, b, 1))
+    assert(round_trips(b, a, 0))
 }
 
 @test
 fn test_apply_empty_patch_is_identity() {
-    assert_eq(apply("", "a\nb\n").unwrap(), "a\nb\n")
+    assert_eq(apply("", "a\nb\n"), Ok("a\nb\n"))
 }
 
 @test
@@ -206,10 +210,7 @@ fn test_property_apply_diff_round_trips() {
         seed = next(seed)
         let b = gen_text(seed, 12)
         let ctx = cases % 4
-        let patch = unified(a, b, "a", "b", ctx)
-        let got = apply(patch, a)
-        assert(got.is_ok())
-        assert_eq(got.unwrap(), b)
+        assert(round_trips(a, b, ctx))
         cases = cases + 1
     }
 }

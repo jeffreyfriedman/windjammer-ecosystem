@@ -279,7 +279,7 @@ pub fn unified(a: string, b: string, a_name: string, b_name: string, context: in
 /// use crate::apply
 /// use crate::unified
 /// let patch = unified("a\nb\n", "a\nc\n", "x", "y", 3)
-/// assert_eq(apply(patch, "a\nb\n").unwrap(), "a\nc\n")
+/// assert_eq(apply(patch, "a\nb\n"), Ok("a\nc\n"))
 /// assert(apply("@@ -1,2 +1,2 @@\n-a\n+z\n", "a\nb\n").is_err())
 /// ```
 pub fn apply(patch: string, original: string) -> Result<string, string> {

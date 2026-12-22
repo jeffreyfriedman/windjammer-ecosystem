@@ -38,7 +38,7 @@ fn test_readme_output_is_what_the_example_prints() {
     let patch = unified(old, new, "old.txt", "new.txt", 1)
     let mut out = "changed lines: ${distance(diff(old, new))}\n"
     out = "${out}${patch}\n"
-    out = "${out}applied matches: ${apply(patch, old).unwrap() == new}\n"
+    out = "${out}applied matches: ${apply(patch, old) == Ok(new)}\n"
     out = "${out}wrong base rejected: ${apply(patch, "alpha\nzzz\n").is_err()}\n"
     assert_eq(readme_block("```text\n"), out)
 }

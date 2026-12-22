@@ -16,7 +16,7 @@ fn main() {
     println("changed lines: ${distance(diff(old, new))}")
     let patch = unified(old, new, "old.txt", "new.txt", 1)
     println(patch)
-    println("applied matches: ${apply(patch, old).unwrap() == new}")
+    println("applied matches: ${apply(patch, old) == Ok(new)}")
     println("wrong base rejected: ${apply(patch, "alpha\nzzz\n").is_err()}")
 }
 ```

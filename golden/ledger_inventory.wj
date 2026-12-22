@@ -1,6 +1,5 @@
 // golden: inventory with restock and orders
 // idiom: HashMap<string, int> of stock levels; get() ?? 0 for a missing item; Result for orders that cannot be filled
-use std::collections::HashMap
 
 struct Warehouse {
     stock: HashMap<string, int>,
@@ -23,7 +22,7 @@ impl Warehouse {
 
     fn report(self) {
         let mut names: Vec<string> = self.stock.keys().collect()
-        names.sort()
+        names.sort_in_place()
         for name in names {
             println("  ${name}: ${self.stock[name]}")
         }

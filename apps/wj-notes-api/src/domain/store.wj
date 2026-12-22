@@ -1,4 +1,3 @@
-use std::collections::HashMap
 
 use wj_inflect::slugify
 use wj_timefmt::format_rfc3339

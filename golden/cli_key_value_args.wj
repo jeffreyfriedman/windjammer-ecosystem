@@ -1,6 +1,5 @@
 // golden: key=value arguments
 // idiom: split each argument once on "="; a HashMap holds the settings; get() returns an Option
-use std::collections::HashMap
 
 fn parse_settings(args: Vec<string>) -> HashMap<string, string> {
     let mut settings: HashMap<string, string> = HashMap::new()
@@ -26,7 +25,7 @@ fn main() {
     let debug = lookup(settings, "debug", "false") == "true"
     println("debug: ${debug}")
     let mut keys: Vec<string> = settings.keys().collect()
-    keys.sort()
+    keys.sort_in_place()
     println("keys: ${keys.join(", ")}")
     println("count: ${settings.len()}")
 }

@@ -1,6 +1,5 @@
 // golden: parse a raw HTTP request
 // idiom: split the text into lines, then the request line into parts; a struct holds the result and Result reports malformed input
-use std::collections::HashMap
 
 struct Request {
     method: string,

@@ -1,4 +1,3 @@
-use std::collections::HashMap
 use std::strings
 
 /// Parse a TOML config subset into flat `key` / `section.key` → string values.

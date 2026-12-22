@@ -21,7 +21,6 @@ use crate::key_count
 use crate::keys
 use crate::require
 use crate::values
-use std::collections::HashMap
 use std::strings
 
 fn test_merge_overlay_wins_on_shared_keys() {

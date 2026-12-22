@@ -1,4 +1,3 @@
-use std::collections::HashMap
 use std::json
 use wj_jwt::verify
 use wj_rate_limit::WindowBucket
@@ -104,7 +103,7 @@ impl Hub {
                 ids.push(id)
             }
         }
-        ids.sort()
+        ids.sort_in_place()
         ids
     }
 
@@ -193,7 +192,7 @@ impl Hub {
         for (id, _c) in self.conns.clone() { // wj-gap: clone-moves-borrowed-field
             ids.push(id)
         }
-        ids.sort()
+        ids.sort_in_place()
         let mut out = Vec::new()
         for id in ids {
             match self.conns.get(id) {
@@ -214,7 +213,7 @@ impl Hub {
         for m in members {
             users.push(m.user.clone()) // wj-gap: clone-moves-borrowed-field
         }
-        users.sort()
+        users.sort_in_place()
         let mut out = Vec::new()
         for m in members {
             let mut frame = blank_frame("presence")

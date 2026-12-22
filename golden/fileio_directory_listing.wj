@@ -20,7 +20,7 @@ fn main() {
         let kind = if entry.is_dir() { "dir" } else { "file" }
         names.push("${entry.name()} (${kind})")
     }
-    names.sort()
+    names.sort_in_place()
     for n in names {
         println(n)
     }

@@ -1,6 +1,5 @@
 // golden: topological sort of tasks
 // idiom: count incoming edges (Kahn's algorithm); a Vec as the ready list; report a cycle when not every node is placed
-use std::collections::HashMap
 
 fn order(tasks: Vec<string>, needs: Vec<(string, string)>) -> Result<Vec<string>, string> {
     let mut incoming: HashMap<string, int> = HashMap::new()
@@ -21,7 +20,7 @@ fn order(tasks: Vec<string>, needs: Vec<(string, string)>) -> Result<Vec<string>
     }
     let mut result: Vec<string> = []
     while ready.len() > 0 {
-        ready.sort()
+        ready.sort_in_place()
         let next = ready.remove(0)
         result.push(next)
         for follower in after[next] {

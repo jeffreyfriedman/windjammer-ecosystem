@@ -1,7 +1,5 @@
 // golden: degrees of separation
 // idiom: HashMap<string, Vec<string>> as the social graph; breadth-first levels using two Vecs (current and next)
-use std::collections::HashMap
-use std::collections::HashSet
 
 fn friends_of(graph: HashMap<string, Vec<string>>, name: string) -> Vec<string> {
     graph.get(name) ?? []

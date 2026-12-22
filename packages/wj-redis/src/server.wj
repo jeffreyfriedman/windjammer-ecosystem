@@ -1,4 +1,3 @@
-use std::collections::HashMap
 use std::net::TcpListener
 use std::net::TcpStream
 use wj_cache::resp::parse_reply

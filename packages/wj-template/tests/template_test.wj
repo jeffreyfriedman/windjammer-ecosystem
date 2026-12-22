@@ -15,7 +15,6 @@ use crate::missing_keys
 use crate::placeholder_count
 use crate::require_fully_bound
 use crate::unique_placeholder_count
-use std::collections::HashMap
 use std::strings
 
 fn vars_one() -> HashMap<string, string> {

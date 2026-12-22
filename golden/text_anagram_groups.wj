@@ -1,10 +1,9 @@
 // golden: group anagrams
 // idiom: HashMap<string, Vec<string>> with entry().or_insert([]), sorted keys for stable output
-use std::collections::HashMap
 
 fn signature(word: string) -> string {
     let mut cs: Vec<char> = word.chars().collect()
-    cs.sort()
+    cs.sort_in_place()
     let mut out = ""
     for c in cs {
         out += "${c}"
@@ -24,7 +23,7 @@ fn main() {
     let words = ["listen", "silent", "enlist", "google", "gogole", "cat", "act", "dog"]
     let groups = group(words)
     let mut keys: Vec<string> = groups.keys().collect()
-    keys.sort()
+    keys.sort_in_place()
     for key in keys {
         println("${key}: ${groups[key].join(", ")}")
     }

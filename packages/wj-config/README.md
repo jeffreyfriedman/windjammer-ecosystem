@@ -10,7 +10,6 @@ Compose with [`wj-dotenv`](../wj-dotenv) for `.env` layers. Structured interchan
 
 ```windjammer
 use wj_config
-use std::collections::HashMap
 
 let mut defaults = HashMap::new()
 defaults.insert("HOST", "localhost")

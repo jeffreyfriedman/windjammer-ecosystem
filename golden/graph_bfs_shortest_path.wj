@@ -1,7 +1,5 @@
 // golden: breadth-first search on a grid
 // idiom: VecDeque as the frontier; a HashMap of distances doubles as the visited set; neighbors from a direction list
-use std::collections::VecDeque
-use std::collections::HashMap
 
 fn solve(maze: Vec<string>) -> int? {
     let rows: int = maze.len() as int

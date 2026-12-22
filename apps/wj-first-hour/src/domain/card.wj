@@ -1,4 +1,3 @@
-use std::collections::HashMap
 use std::config
 use std::encoding
 use std::path

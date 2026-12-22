@@ -18,7 +18,6 @@ use crate::slots_remaining
 use crate::slots_used
 use crate::window_exhausted
 use crate::window_ms_of
-use std::collections::HashMap
 use std::strings
 
 @test

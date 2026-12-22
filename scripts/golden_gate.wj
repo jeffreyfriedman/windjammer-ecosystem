@@ -45,7 +45,7 @@ fn names() -> Vec<string> {
             process.exit(1)
         },
     }
-    out.sort()
+    out.sort_in_place()
     out
 }
 

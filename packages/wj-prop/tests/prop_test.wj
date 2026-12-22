@@ -34,7 +34,7 @@ fn sorted_copy(v: Vec<int>) -> Vec<int> {
     for x in v {
         out.push(x)
     }
-    out.sort()
+    out.sort_in_place()
     out
 }
 

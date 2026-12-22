@@ -48,7 +48,7 @@ pub fn max(xs: Vec<f64>) -> f64 {
 /// The samples in ascending order.
 pub fn sorted(xs: Vec<f64>) -> Vec<f64> {
     let mut out = xs
-    out.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal))
+    out.sort_by_in_place(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal))
     out
 }
 

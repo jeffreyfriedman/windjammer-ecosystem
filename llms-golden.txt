@@ -123,7 +123,6 @@ error: unknown flag: --bogus
 === cli_key_value_args.wj ===
 // golden: key=value arguments
 // idiom: split each argument once on "="; a HashMap holds the settings; get() returns an Option
-use std::collections::HashMap
 
 fn parse_settings(args: Vec<string>) -> HashMap<string, string> {
     let mut settings: HashMap<string, string> = HashMap::new()
@@ -149,7 +148,7 @@ fn main() {
     let debug = lookup(settings, "debug", "false") == "true"
     println("debug: ${debug}")
     let mut keys: Vec<string> = settings.keys().collect()
-    keys.sort()
+    keys.sort_in_place()
     println("keys: ${keys.join(", ")}")
     println("count: ${settings.len()}")
 }
@@ -348,7 +347,6 @@ fn main() {
 === collections_group_by.wj ===
 // golden: group records by key
 // idiom: HashMap<K, Vec<V>> with entry().or_insert([]).push(); sort keys for deterministic output
-use std::collections::HashMap
 
 struct Employee {
     name: string,
@@ -382,7 +380,7 @@ fn main() {
     ]
     let groups = by_dept(staff)
     let mut depts: Vec<string> = groups.keys().collect()
-    depts.sort()
+    depts.sort_in_place()
     for dept in depts {
         let members = groups[dept]
         let names: Vec<string> = members.map(|e| e.name).collect()
@@ -452,7 +450,6 @@ transpose of a:
 === collections_set_operations.wj ===
 // golden: set operations
 // idiom: HashSet for membership and uniqueness; collect a sorted Vec before printing
-use std::collections::HashSet
 
 fn to_set(items: Vec<int>) -> HashSet<int> {
     let mut set: HashSet<int> = HashSet::new()
@@ -467,7 +464,7 @@ fn sorted(set: HashSet<int>) -> Vec<int> {
     for x in set {
         items.push(x)
     }
-    items.sort()
+    items.sort_in_place()
     items
 }
 
@@ -530,14 +527,14 @@ fn main() {
         Player { name: "Eli", score: 85, age: 24 },
     ]
     println("by score descending, then name:")
-    players.sort_by(|a, b| b.score.cmp(a.score).then(a.name.cmp(b.name)))
+    players.sort_by_in_place(|a, b| b.score.cmp(a.score).then(a.name.cmp(b.name)))
     show(players)
     println("by age ascending, then name:")
-    players.sort_by(|a, b| a.age.cmp(b.age).then(a.name.cmp(b.name)))
+    players.sort_by_in_place(|a, b| a.age.cmp(b.age).then(a.name.cmp(b.name)))
     show(players)
     let mut scores: Vec<int> = players.map(|p| p.score).collect()
-    scores.sort()
-    scores.reverse()
+    scores.sort_in_place()
+    scores.reverse_in_place()
     println("scores ${scores:?}")
 }
 --- output ---
@@ -556,7 +553,6 @@ scores [90, 90, 85, 85]
 === collections_stack_queue.wj ===
 // golden: stack and queue
 // idiom: Vec as a stack with push/pop (pop returns an Option); VecDeque for a queue
-use std::collections::VecDeque
 
 fn balanced(text: string) -> bool {
     let mut stack: Vec<char> = []
@@ -610,8 +606,8 @@ fn top_k(items: Vec<int>, k: int) -> Vec<int> {
     for x in items {
         sorted.push(x)
     }
-    sorted.sort()
-    sorted.reverse()
+    sorted.sort_in_place()
+    sorted.reverse_in_place()
     let mut out: Vec<int> = []
     for i in 0..k {
         out.push(sorted[i])
@@ -621,7 +617,7 @@ fn top_k(items: Vec<int>, k: int) -> Vec<int> {
 
 fn dedupe(items: Vec<int>) -> Vec<int> {
     let mut sorted = items
-    sorted.sort()
+    sorted.sort_in_place()
     let mut out: Vec<int> = []
     for x in sorted {
         if out.len() == 0 || out[out.len() - 1] != x {
@@ -740,7 +736,6 @@ dee: no such account: dee
 === errors_option_ok_or.wj ===
 // golden: Option to Result with ok_or
 // idiom: ok_or turns a missing value into an error; chain lookups with `?` inside a function returning Result
-use std::collections::HashMap
 
 struct Config {
     values: HashMap<string, string>,
@@ -1063,7 +1058,7 @@ fn main() {
         let kind = if entry.is_dir() { "dir" } else { "file" }
         names.push("${entry.name()} (${kind})")
     }
-    names.sort()
+    names.sort_in_place()
     for n in names {
         println(n)
     }
@@ -1194,8 +1189,6 @@ reading a missing file is an Err, not a crash
 === graph_bfs_shortest_path.wj ===
 // golden: breadth-first search on a grid
 // idiom: VecDeque as the frontier; a HashMap of distances doubles as the visited set; neighbors from a direction list
-use std::collections::VecDeque
-use std::collections::HashMap
 
 fn solve(maze: Vec<string>) -> int? {
     let rows: int = maze.len() as int
@@ -1280,7 +1273,7 @@ fn components(adj: Vec<Vec<int>>) -> Vec<Vec<int>> {
                 }
             }
         }
-        group.sort()
+        group.sort_in_place()
         groups.push(group)
     }
     groups
@@ -1363,8 +1356,6 @@ node 6: unreachable
 === graph_friend_distance.wj ===
 // golden: degrees of separation
 // idiom: HashMap<string, Vec<string>> as the social graph; breadth-first levels using two Vecs (current and next)
-use std::collections::HashMap
-use std::collections::HashSet
 
 fn friends_of(graph: HashMap<string, Vec<string>>, name: string) -> Vec<string> {
     graph.get(name) ?? []
@@ -1420,7 +1411,6 @@ ann to zed: not connected
 === graph_topological_sort.wj ===
 // golden: topological sort of tasks
 // idiom: count incoming edges (Kahn's algorithm); a Vec as the ready list; report a cycle when not every node is placed
-use std::collections::HashMap
 
 fn order(tasks: Vec<string>, needs: Vec<(string, string)>) -> Result<Vec<string>, string> {
     let mut incoming: HashMap<string, int> = HashMap::new()
@@ -1441,7 +1431,7 @@ fn order(tasks: Vec<string>, needs: Vec<(string, string)>) -> Result<Vec<string>
     }
     let mut result: Vec<string> = []
     while ready.len() > 0 {
-        ready.sort()
+        ready.sort_in_place()
         let next = ready.remove(0)
         result.push(next)
         for follower in after[next] {
@@ -1538,7 +1528,6 @@ host: []
 === http_request_parser.wj ===
 // golden: parse a raw HTTP request
 // idiom: split the text into lines, then the request line into parts; a struct holds the result and Result reports malformed input
-use std::collections::HashMap
 
 struct Request {
     method: string,
@@ -1956,7 +1945,6 @@ statement for Ada
 === ledger_double_entry.wj ===
 // golden: double-entry bookkeeping
 // idiom: every transaction is a list of postings that must sum to zero; a HashMap keeps the total per account
-use std::collections::HashMap
 
 struct Posting {
     account: string,
@@ -1998,7 +1986,7 @@ fn main() {
         }
     }
     let mut names: Vec<string> = books.keys().collect()
-    names.sort()
+    names.sort_in_place()
     let mut total = 0
     for name in names {
         println("${name:<10} ${books[name]:>6}")
@@ -2017,7 +2005,6 @@ books balance: true
 === ledger_inventory.wj ===
 // golden: inventory with restock and orders
 // idiom: HashMap<string, int> of stock levels; get() ?? 0 for a missing item; Result for orders that cannot be filled
-use std::collections::HashMap
 
 struct Warehouse {
     stock: HashMap<string, int>,
@@ -2040,7 +2027,7 @@ impl Warehouse {
 
     fn report(self) {
         let mut names: Vec<string> = self.stock.keys().collect()
-        names.sort()
+        names.sort_in_place()
         for name in names {
             println("  ${name}: ${self.stock[name]}")
         }
@@ -2810,11 +2797,10 @@ refund 50, sales 150, stock 0
 === text_anagram_groups.wj ===
 // golden: group anagrams
 // idiom: HashMap<string, Vec<string>> with entry().or_insert([]), sorted keys for stable output
-use std::collections::HashMap
 
 fn signature(word: string) -> string {
     let mut cs: Vec<char> = word.chars().collect()
-    cs.sort()
+    cs.sort_in_place()
     let mut out = ""
     for c in cs {
         out += "${c}"
@@ -2834,7 +2820,7 @@ fn main() {
     let words = ["listen", "silent", "enlist", "google", "gogole", "cat", "act", "dog"]
     let groups = group(words)
     let mut keys: Vec<string> = groups.keys().collect()
-    keys.sort()
+    keys.sort_in_place()
     for key in keys {
         println("${key}: ${groups[key].join(", ")}")
     }
@@ -3185,7 +3171,6 @@ clean-code => Clean Code
 === text_word_frequency.wj ===
 // golden: word frequency
 // idiom: HashMap counting with entry().and_modify().or_insert(), then sort the keys before printing (map order is unspecified)
-use std::collections::HashMap
 
 fn count_words(text: string) -> HashMap<string, int> {
     let mut counts: HashMap<string, int> = HashMap::new()
@@ -3197,7 +3182,7 @@ fn count_words(text: string) -> HashMap<string, int> {
 
 fn sorted_keys(counts: HashMap<string, int>) -> Vec<string> {
     let mut words: Vec<string> = counts.keys().collect()
-    words.sort()
+    words.sort_in_place()
     words
 }
 

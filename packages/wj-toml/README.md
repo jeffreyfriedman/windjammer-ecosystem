@@ -22,7 +22,6 @@ Nested inline tables, multiline strings, multi-line arrays.
 ```windjammer
 use wj_toml
 use wj_config
-use std::collections::HashMap
 
 let file = parse("host = \"localhost\"\n[server]\nport = 8080\n")
 match get("host = \"x\"\n", "host") {

@@ -20,13 +20,13 @@ fn main() {
         Player { name: "Eli", score: 85, age: 24 },
     ]
     println("by score descending, then name:")
-    players.sort_by(|a, b| b.score.cmp(a.score).then(a.name.cmp(b.name)))
+    players.sort_by_in_place(|a, b| b.score.cmp(a.score).then(a.name.cmp(b.name)))
     show(players)
     println("by age ascending, then name:")
-    players.sort_by(|a, b| a.age.cmp(b.age).then(a.name.cmp(b.name)))
+    players.sort_by_in_place(|a, b| a.age.cmp(b.age).then(a.name.cmp(b.name)))
     show(players)
     let mut scores: Vec<int> = players.map(|p| p.score).collect()
-    scores.sort()
-    scores.reverse()
+    scores.sort_in_place()
+    scores.reverse_in_place()
     println("scores ${scores:?}")
 }

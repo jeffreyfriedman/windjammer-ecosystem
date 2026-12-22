@@ -35,7 +35,7 @@ fn components(adj: Vec<Vec<int>>) -> Vec<Vec<int>> {
                 }
             }
         }
-        group.sort()
+        group.sort_in_place()
         groups.push(group)
     }
     groups

@@ -1,6 +1,5 @@
 // golden: group records by key
 // idiom: HashMap<K, Vec<V>> with entry().or_insert([]).push(); sort keys for deterministic output
-use std::collections::HashMap
 
 struct Employee {
     name: string,
@@ -34,7 +33,7 @@ fn main() {
     ]
     let groups = by_dept(staff)
     let mut depts: Vec<string> = groups.keys().collect()
-    depts.sort()
+    depts.sort_in_place()
     for dept in depts {
         let members = groups[dept]
         let names: Vec<string> = members.map(|e| e.name).collect()

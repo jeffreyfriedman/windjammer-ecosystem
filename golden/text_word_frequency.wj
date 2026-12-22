@@ -1,6 +1,5 @@
 // golden: word frequency
 // idiom: HashMap counting with entry().and_modify().or_insert(), then sort the keys before printing (map order is unspecified)
-use std::collections::HashMap
 
 fn count_words(text: string) -> HashMap<string, int> {
     let mut counts: HashMap<string, int> = HashMap::new()
@@ -12,7 +11,7 @@ fn count_words(text: string) -> HashMap<string, int> {
 
 fn sorted_keys(counts: HashMap<string, int>) -> Vec<string> {
     let mut words: Vec<string> = counts.keys().collect()
-    words.sort()
+    words.sort_in_place()
     words
 }
 

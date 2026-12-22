@@ -6,7 +6,6 @@ Simple `{{key}}` string templates backed by `HashMap<string, string>`.
 
 ```windjammer
 use wj_template
-use std::collections::HashMap
 
 let mut vars = HashMap::new()
 vars.insert("title", "Notes")

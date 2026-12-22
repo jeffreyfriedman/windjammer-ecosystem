@@ -304,7 +304,7 @@ fn test_tables_and_columns_come_from_sqlite_master() {
     for t in db.tables().unwrap_or(Vec::new()) {
         names.push(t.name)
     }
-    names.sort()
+    names.sort_in_place()
     assert_eq(names.join(","), "items,kv,odd table")
     assert_eq(describe_table("items"), "id,name,price,qty,note,tag|0")
     assert_eq(describe_table("odd table"), "my col,other,third|-1")

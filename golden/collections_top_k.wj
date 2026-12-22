@@ -5,8 +5,8 @@ fn top_k(items: Vec<int>, k: int) -> Vec<int> {
     for x in items {
         sorted.push(x)
     }
-    sorted.sort()
-    sorted.reverse()
+    sorted.sort_in_place()
+    sorted.reverse_in_place()
     let mut out: Vec<int> = []
     for i in 0..k {
         out.push(sorted[i])
@@ -16,7 +16,7 @@ fn top_k(items: Vec<int>, k: int) -> Vec<int> {
 
 fn dedupe(items: Vec<int>) -> Vec<int> {
     let mut sorted = items
-    sorted.sort()
+    sorted.sort_in_place()
     let mut out: Vec<int> = []
     for x in sorted {
         if out.len() == 0 || out[out.len() - 1] != x {

@@ -2,7 +2,6 @@
 //! (session-fixation defence), a CSRF token per session, and the cookie header helpers.
 //! Time is an argument (milliseconds). Ids come from the caller (use a v4 UUID or 32 random bytes in hex), so the
 //! store stays pure and tests stay deterministic.
-use std::collections::HashMap
 use std::strings
 
 struct Session {

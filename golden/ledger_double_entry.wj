@@ -1,6 +1,5 @@
 // golden: double-entry bookkeeping
 // idiom: every transaction is a list of postings that must sum to zero; a HashMap keeps the total per account
-use std::collections::HashMap
 
 struct Posting {
     account: string,
@@ -42,7 +41,7 @@ fn main() {
         }
     }
     let mut names: Vec<string> = books.keys().collect()
-    names.sort()
+    names.sort_in_place()
     let mut total = 0
     for name in names {
         println("${name:<10} ${books[name]:>6}")

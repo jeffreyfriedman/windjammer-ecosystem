@@ -314,7 +314,7 @@ impl Registry {
         for m in self.metas {
             names.push(m.name)
         }
-        names.sort()
+        names.sort_in_place()
         let mut lines: Vec<string> = Vec::new()
         for name in names {
             let m = self.metas[self.meta_index(name) as usize] // wj-gap: int-index-cast
@@ -327,7 +327,7 @@ impl Registry {
             if keys.len() == 0 {
                 continue
             }
-            keys.sort()
+            keys.sort_in_place()
             if strings.len(m.help) > 0 {
                 lines.push("# HELP ${name} ${escape_help(m.help)}")
             }

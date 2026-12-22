@@ -280,7 +280,7 @@ fn box_outside(planes: Vec<Plane>, bmin: Vec3, bmax: Vec3) -> bool {
 // Ascending order, in place semantics by value.
 fn sorted_ids(ids: Vec<int>) -> Vec<int> {
     let mut out = ids
-    out.sort()
+    out.sort_in_place()
     out
 }
 

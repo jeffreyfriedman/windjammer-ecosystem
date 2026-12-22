@@ -1,6 +1,5 @@
 // golden: set operations
 // idiom: HashSet for membership and uniqueness; collect a sorted Vec before printing
-use std::collections::HashSet
 
 fn to_set(items: Vec<int>) -> HashSet<int> {
     let mut set: HashSet<int> = HashSet::new()
@@ -15,7 +14,7 @@ fn sorted(set: HashSet<int>) -> Vec<int> {
     for x in set {
         items.push(x)
     }
-    items.sort()
+    items.sort_in_place()
     items
 }
 

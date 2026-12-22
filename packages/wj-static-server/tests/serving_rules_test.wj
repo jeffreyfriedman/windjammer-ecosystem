@@ -4,7 +4,6 @@ use crate::mount
 use crate::handle
 use crate::resolve
 use crate::with_dotfiles
-use std::collections::HashMap
 use std::http::{HttpMethod, ServerRequest}
 
 // Folder URLs serve their index.html; dotfiles and dot-directories are refused unless the server opts in.

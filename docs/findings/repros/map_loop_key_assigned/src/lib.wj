@@ -1,4 +1,3 @@
-use std::collections::HashMap
 
 /// `k` is borrowed while iterating a HashMap field; assigning it to a `string` local needs a copy (E0308).
 pub struct Table {

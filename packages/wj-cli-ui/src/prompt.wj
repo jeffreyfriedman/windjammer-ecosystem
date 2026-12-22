@@ -175,7 +175,7 @@ pub fn parse_multi(answer: string, options: Vec<string>) -> Vec<int>? {
             None => return None,
         }
     }
-    picked.sort()
+    picked.sort_in_place()
     Some(picked)
 }
 

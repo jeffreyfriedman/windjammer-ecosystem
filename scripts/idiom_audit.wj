@@ -326,7 +326,7 @@ fn source_files() -> Vec<string> {
             process.exit(1)
         },
     }
-    files.sort()
+    files.sort_in_place()
     files
 }
 
@@ -372,7 +372,7 @@ fn scan_all() -> Scan {
             }
         }
     }
-    s.packages.sort()
+    s.packages.sort_in_place()
     s
 }
 
@@ -398,7 +398,7 @@ fn ranked(s: Scan, fix: bool) -> Vec<Pat> {
             rows.push((0 - count(s, "*", p.id), p))
         }
     }
-    rows.sort_by(|a, b| {
+    rows.sort_by_in_place(|a, b| {
         if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.id.cmp(b.1.id) }
     })
     let mut out: Vec<Pat> = Vec::new()
@@ -429,7 +429,7 @@ fn gap_ids_sorted(s: Scan) -> Vec<string> {
     for k in s.gap_ids.keys() {
         ids.push(k)
     }
-    ids.sort()
+    ids.sort_in_place()
     ids
 }
 
@@ -485,7 +485,7 @@ fn render(s: Scan) -> string {
             rows.push((0 - t, pkg))
         }
     }
-    rows.sort_by(|a, b| {
+    rows.sort_by_in_place(|a, b| {
         if a.0 != b.0 { a.0.cmp(b.0) } else { a.1.cmp(b.1) }
     })
     for r in rows {
@@ -523,7 +523,7 @@ fn gap_problems(s: Scan, ledger: HashMap<string, int>) -> Vec<string> {
             stale.push(k)
         }
     }
-    stale.sort()
+    stale.sort_in_place()
     for k in stale {
         problems.push("gap ledger: `${k}` is in the ledger but no code marks it; remove the entry")
     }

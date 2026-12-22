@@ -21,7 +21,6 @@ use crate::parse_set_cookie
 use crate::require_cookie
 use crate::session_cookie
 use crate::with_same_site
-use std::collections::HashMap
 use std::strings
 
 @test

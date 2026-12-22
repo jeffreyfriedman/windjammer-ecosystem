@@ -1,6 +1,5 @@
 // golden: stack and queue
 // idiom: Vec as a stack with push/pop (pop returns an Option); VecDeque for a queue
-use std::collections::VecDeque
 
 fn balanced(text: string) -> bool {
     let mut stack: Vec<char> = []

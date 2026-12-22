@@ -603,7 +603,7 @@ fn write_value(doc: Json, indent: int, level: int, sort_keys: bool, ascii_only: 
             }
             let mut ordered = ms
             if sort_keys {
-                ordered.sort_by(|a, b| a.key.cmp(b.key))
+                ordered.sort_by_in_place(|a, b| a.key.cmp(b.key))
             }
             let mut parts = Vec::new()
             for m in ordered {

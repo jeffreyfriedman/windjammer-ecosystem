@@ -1,4 +1,3 @@
-use std::collections::HashMap
 
 struct Entry {
     value: string,
@@ -162,7 +161,7 @@ impl Cache {
         for (k, e) in self.entries {
             pairs.push((e.last_used, "${k}"))
         }
-        pairs.sort()
+        pairs.sort_in_place()
         let mut out: Vec<string> = Vec::new()
         for p in pairs {
             out.push(p.1)

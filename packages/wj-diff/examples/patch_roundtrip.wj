@@ -1,0 +1,15 @@
+use wj_diff::apply
+use wj_diff::distance
+use wj_diff::diff
+use wj_diff::unified
+
+fn main() {
+    let old = "alpha\nbeta\ngamma\ndelta\n"
+    let new = "alpha\nBETA\ngamma\ndelta\nepsilon\n"
+
+    println("changed lines: ${distance(diff(old, new))}")
+    let patch = unified(old, new, "old.txt", "new.txt", 1)
+    println(patch)
+    println("applied matches: ${apply(patch, old).unwrap() == new}")
+    println("wrong base rejected: ${apply(patch, "alpha\nzzz\n").is_err()}")
+}

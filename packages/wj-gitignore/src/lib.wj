@@ -14,7 +14,9 @@ pub fn parse(text: string) -> Vec<Rule> {
     let mut rules = Vec::new()
     let lines = text.lines()
     for line in lines {
-        let trimmed = line.trim()
+        // Git keeps leading spaces (they are part of the name) and strips trailing spaces
+        // unless a backslash escapes the last one.
+        let trimmed = strip_trailing_spaces(line)
         if trimmed.is_empty() {
             continue
         }
@@ -26,10 +28,35 @@ pub fn parse(text: string) -> Vec<Rule> {
     rules
 }
 
+fn strip_trailing_spaces(line: string) -> string {
+    let mut end = line.len()
+    while end > 0 {
+        let last = strings.substring(line, end - 1, end)
+        if last == "\r" {
+            end = end - 1
+            continue
+        }
+        if last != " " {
+            break
+        }
+        if end >= 2 && strings.substring(line, end - 2, end - 1) == "\\" {
+            break
+        }
+        end = end - 1
+    }
+    strings.substring(line, 0, end)
+}
+
 fn parse_rule(line: string) -> Rule {
     let mut body = line
+    // A backslash makes a leading `#` or `!` and a trailing space literal; the glob matcher has no escapes.
+    if body.starts_with("\\#") || body.starts_with("\\!") {
+        body = strings.substring(body, 1, body.len())
+    } else if body.ends_with("\\ ") {
+        body = "${strings.substring(body, 0, body.len() - 2)} "
+    }
     let mut negated = false
-    if body.starts_with("!") {
+    if !line.starts_with("\\") && body.starts_with("!") {
         negated = true
         body = strings.substring(body, 1, body.len())
     }
@@ -60,6 +87,13 @@ fn basename(path: string) -> string {
 }
 
 fn rule_matches(rule: Rule, path: string) -> bool {
+    // `dir/**` matches everything inside `dir`, never `dir` itself, so `!dir/keep` can still re-include.
+    if rule.pattern.ends_with("/**") {
+        let head = strings.substring(rule.pattern, 0, rule.pattern.len() - 2)
+        if path.len() <= head.len() {
+            return false
+        }
+    }
     if rule.anchored {
         return is_match(rule.pattern, path)
     }

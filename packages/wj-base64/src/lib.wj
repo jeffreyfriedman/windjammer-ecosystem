@@ -68,16 +68,23 @@ pub fn decode_or(text: string, default: string) -> string {
     }
 }
 
-/// True when `text` uses only base64 alphabet characters (and optional `=` padding).
+/// True when `text` (surrounding whitespace ignored) is base64 alphabet characters followed by at most two
+/// trailing `=` padding characters. `=` anywhere else, or three or more, is not base64.
 pub fn looks_like_base64(text: string) -> bool {
     let trimmed = strings.trim(text)
-    if strings.len(trimmed) == 0 {
+    let total = strings.len(trimmed)
+    if total == 0 {
         return false
     }
-    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+    let body = strip_padding(trimmed)
+    let pad = total - strings.len(body)
+    if pad > 2 || strings.len(body) == 0 {
+        return false
+    }
+    let alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
     let mut i = 0
-    while i < strings.len(trimmed) {
-        let ch = strings.substring(trimmed, i, i + 1)
+    while i < strings.len(body) {
+        let ch = strings.substring(body, i, i + 1)
         if !strings.contains(alphabet, ch) {
             return false
         }
@@ -86,12 +93,12 @@ pub fn looks_like_base64(text: string) -> bool {
     true
 }
 
-/// True when `text` looks like base64 and successfully decodes.
+/// True when `text` (surrounding whitespace ignored) looks like base64 and successfully decodes.
 pub fn is_encoded(text: string) -> bool {
     if !looks_like_base64(text) {
         return false
     }
-    match decode(text) {
+    match decode(strings.trim(text)) {
         Ok(_) => true,
         Err(_) => false,
     }

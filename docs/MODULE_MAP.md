@@ -69,6 +69,7 @@
 | wj-ulid | Time-sortable ULIDs, monotonic generation, injected clock | std |
 | wj-bytesize | Human byte sizes (IEC and SI) and rates, exact integer parse and format | std |
 | wj-fuzzy | Edit distance, did-you-mean hints, subsequence picker scoring | std |
+| wj-diff | Myers line diff, unified-diff output, strict patch apply | std |
 | wj-money | Currency-tagged minor units: checked arithmetic, basis points, exact allocation | std |
 | wj-static-server | Confined read-only static file handler, CSP presets, loopback serve | std |
 | wj-stats | Mean, median, nearest-rank percentile, standard deviation | std |

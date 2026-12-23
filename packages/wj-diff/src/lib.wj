@@ -1,0 +1,428 @@
+//! Line diff in pure Windjammer: the Myers O(ND) shortest edit script, unified-diff output, and a strict patch
+//! applier. A line keeps its newline, so `"a\nb"` and `"a\nb\n"` differ in their last line: a patch marks the one without
+//! as `diff -u` does (`\ No newline at end of file`), and `apply` gives back the exact text.
+
+use std::strings
+
+/// What an edit does to a line.
+pub enum Op {
+    Keep,
+    Delete,
+    Insert,
+}
+
+/// One step of an edit script. `line` ends in its newline, unless it is the last line of a text without one.
+pub struct Edit {
+    pub op: Op,
+    pub line: string,
+}
+
+/// Split text into lines, each with its newline; only the last one can lack it.
+///
+/// ```wj
+/// use crate::lines
+/// assert_eq(lines("a\nb\n").len(), 2)
+/// assert_eq(lines("a\nb")[1], "b")
+/// assert_eq(lines("").len(), 0)
+/// ```
+pub fn lines(text: string) -> Vec<string> {
+    let mut out: Vec<string> = Vec::new()
+    if strings.len(text) == 0 {
+        return out
+    }
+    let parts: Vec<string> = text.split("\n").collect()
+    let mut i = 0
+    while i + 1 < parts.len() {
+        out.push("${parts[i]}\n")
+        i = i + 1
+    }
+    if strings.len(parts[i]) > 0 {
+        out.push(parts[i])
+    }
+    out
+}
+
+/// Join lines back into the text `lines` split: `unlines(lines(text)) == text`.
+pub fn unlines(items: Vec<string>) -> string {
+    let mut out = ""
+    for item in items {
+        out = "${out}${item}"
+    }
+    out
+}
+
+/// The shortest edit script that turns the lines of `a` into the lines of `b` (Myers, 1986).
+///
+/// ```wj
+/// use crate::diff
+/// let edits = diff("a\nb\n", "a\nc\n")
+/// assert_eq(edits.len(), 3)
+/// ```
+pub fn diff(a: string, b: string) -> Vec<Edit> {
+    myers(lines(a), lines(b))
+}
+
+/// Number of inserted plus deleted lines in a script.
+pub fn distance(edits: Vec<Edit>) -> int {
+    let mut n = 0
+    for e in edits {
+        match e.op {
+            Op::Keep => {}
+            _ => {
+                n = n + 1
+            }
+        }
+    }
+    n
+}
+
+/// A line as a hunk shows it: its mark, its text, and the note `diff -u` adds under a line without a newline.
+fn patch_line(mark: string, line: string) -> string {
+    if line.ends_with("\n") {
+        "${mark}${line}"
+    } else {
+        "${mark}${line}\n\\ No newline at end of file\n"
+    }
+}
+
+/// One side of a hunk header, as `diff -u` writes it: a length of 1 is left out, and an empty range names the line
+/// before it.
+fn range(before: int, len: int) -> string {
+    if len == 0 {
+        "${before},0"
+    } else if len == 1 {
+        "${before + 1}"
+    } else {
+        "${before + 1},${len}"
+    }
+}
+
+fn myers(a: Vec<string>, b: Vec<string>) -> Vec<Edit> {
+    let n = a.len() as int
+    let m = b.len() as int
+    let max = n + m
+    let off = max + 1
+    let mut v: Vec<int> = Vec::new()
+    let mut s = 0
+    while s < 2 * max + 3 {
+        v.push(0)
+        s = s + 1
+    }
+    let mut trace: Vec<Vec<int>> = Vec::new()
+    let mut found = -1
+    let mut d = 0
+    while d <= max && found < 0 {
+        let mut snap: Vec<int> = Vec::new()
+        for cell in v {
+            snap.push(cell)
+        }
+        trace.push(snap)
+        let mut k = 0 - d
+        while k <= d && found < 0 {
+            let lo: int = k - 1 + off
+            let hi: int = k + 1 + off
+            let mut x = 0
+            if k == 0 - d || (k != d && v[lo] < v[hi]) {
+                x = v[hi]
+            } else {
+                x = v[lo] + 1
+            }
+            let mut y = x - k
+            while x < n && y < m && a[x] == b[y] {
+                x = x + 1
+                y = y + 1
+            }
+            let mid: int = k + off
+            v[mid] = x
+            if x >= n && y >= m {
+                found = d
+            }
+            k = k + 2
+        }
+        d = d + 1
+    }
+    let mut rev: Vec<Edit> = Vec::new()
+    let mut x = n
+    let mut y = m
+    let mut dd = found
+    while dd >= 0 {
+        let pv = trace[dd]
+        let k = x - y
+        let lo: int = k - 1 + off
+        let hi: int = k + 1 + off
+        let mut prev_k = 0
+        if k == 0 - dd || (k != dd && pv[lo] < pv[hi]) {
+            prev_k = k + 1
+        } else {
+            prev_k = k - 1
+        }
+        let prev_idx: int = prev_k + off
+        let prev_x = pv[prev_idx]
+        let prev_y = prev_x - prev_k
+        while x > prev_x && y > prev_y {
+            let keep_at: int = x - 1
+            rev.push(Edit { op: Op::Keep, line: a[keep_at] })
+            x = x - 1
+            y = y - 1
+        }
+        if dd > 0 {
+            if x == prev_x {
+                rev.push(Edit { op: Op::Insert, line: b[prev_y] })
+            } else {
+                rev.push(Edit { op: Op::Delete, line: a[prev_x] })
+            }
+        }
+        x = prev_x
+        y = prev_y
+        dd = dd - 1
+    }
+    let mut out: Vec<Edit> = Vec::new()
+    let mut i = rev.len() as int - 1
+    while i >= 0 {
+        out.push(Edit { op: rev[i].op, line: rev[i].line })
+        i = i - 1
+    }
+    out
+}
+
+/// Unified diff of `a` into `b` with `context` unchanged lines around each change. Identical texts give the
+/// empty string.
+///
+/// ```wj
+/// use crate::unified
+/// let patch = unified("a\nb\nc\n", "a\nx\nc\n", "old", "new", 1)
+/// assert(patch.starts_with("--- old\n+++ new\n@@ -1,3 +1,3 @@\n"))
+/// ```
+pub fn unified(a: string, b: string, a_name: string, b_name: string, context: int) -> string {
+    let edits = diff(a, b)
+    let total = edits.len() as int
+    // indices of changed edits
+    let mut changed: Vec<int> = Vec::new()
+    let mut i = 0
+    while i < total {
+        match edits[i].op {
+            Op::Keep => {}
+            _ => {
+                changed.push(i)
+            }
+        }
+        i = i + 1
+    }
+    if changed.len() == 0 {
+        return ""
+    }
+    // group changes whose context windows touch or overlap
+    let mut out = "--- ${a_name}\n+++ ${b_name}\n"
+    let mut gi = 0
+    while gi < changed.len() {
+        let first = changed[gi]
+        let mut last = first
+        let mut gj = gi + 1
+        while gj < changed.len() && changed[gj] - last <= 2 * context + 1 {
+            last = changed[gj]
+            gj = gj + 1
+        }
+        let mut lo = first - context
+        if lo < 0 {
+            lo = 0
+        }
+        let mut hi = last + context
+        if hi > total - 1 {
+            hi = total - 1
+        }
+        // old/new line counts before the hunk
+        let mut old_before = 0
+        let mut new_before = 0
+        let mut p = 0
+        while p < lo {
+            match edits[p].op {
+                Op::Keep => {
+                    old_before = old_before + 1
+                    new_before = new_before + 1
+                }
+                Op::Delete => {
+                    old_before = old_before + 1
+                }
+                Op::Insert => {
+                    new_before = new_before + 1
+                }
+            }
+            p = p + 1
+        }
+        let mut old_len = 0
+        let mut new_len = 0
+        let mut body = ""
+        p = lo
+        while p <= hi {
+            let e = edits[p]
+            match e.op {
+                Op::Keep => {
+                    old_len = old_len + 1
+                    new_len = new_len + 1
+                    body = "${body}${patch_line(" ", e.line)}"
+                }
+                Op::Delete => {
+                    old_len = old_len + 1
+                    body = "${body}${patch_line("-", e.line)}"
+                }
+                Op::Insert => {
+                    new_len = new_len + 1
+                    body = "${body}${patch_line("+", e.line)}"
+                }
+            }
+            p = p + 1
+        }
+        out = "${out}@@ -${range(old_before, old_len)} +${range(new_before, new_len)} @@\n${body}"
+        gi = gj
+    }
+    out
+}
+
+/// Apply a unified diff produced by `unified` (or `diff -u`) to `original`. Every context and deleted line is
+/// checked against the original, every hunk against the counts and starts in its header, and any mismatch is an
+/// error: a patch applies whole or not at all.
+///
+/// ```wj
+/// use crate::apply
+/// use crate::unified
+/// let patch = unified("a\nb\n", "a\nc\n", "x", "y", 3)
+/// assert_eq(apply(patch, "a\nb\n"), Ok("a\nc\n"))
+/// assert(apply("@@ -1,2 +1,2 @@\n-a\n+z\n", "a\nb\n").is_err())
+/// ```
+pub fn apply(patch: string, original: string) -> Result<string, string> {
+    if strings.len(patch) == 0 {
+        return Ok(original)
+    }
+    let src = lines(original)
+    let mut plines: Vec<string> = patch.split("\n").collect()
+    if !patch.ends_with("\n") {
+        return Err("line ${plines.len()}: the patch ends in the middle of a line")
+    }
+    plines.pop()
+    let mut out: Vec<string> = Vec::new()
+    let mut pos = 0
+    let mut i = 0
+    while i < plines.len() && (plines[i].starts_with("--- ") || plines[i].starts_with("+++ ")) {
+        i = i + 1
+    }
+    if i == plines.len() {
+        return Err("line ${i}: the patch has no hunk")
+    }
+    while i < plines.len() {
+        let header = plines[i]
+        if !header.starts_with("@@ ") {
+            return Err("line ${i + 1}: expected a hunk header, found '${header}'")
+        }
+        let hunk = match parse_header(header) {
+            Some(h) => h,
+            None => return Err("line ${i + 1}: bad hunk header '${header}'"),
+        }
+        if hunk.old_before < pos {
+            return Err("line ${i + 1}: hunks overlap or are out of order")
+        }
+        if hunk.old_before > src.len() {
+            return Err("line ${i + 1}: hunk starts past the end of the original")
+        }
+        while pos < hunk.old_before {
+            out.push(src[pos])
+            pos = pos + 1
+        }
+        if hunk.new_before != out.len() {
+            return Err("line ${i + 1}: hunk starts after ${hunk.new_before} new lines, but there are ${out.len()}")
+        }
+        let at = i + 1
+        i = i + 1
+        let mut old_left = hunk.old_len
+        let mut new_left = hunk.new_len
+        while old_left > 0 || new_left > 0 {
+            if i == plines.len() {
+                return Err("line ${at}: hunk is shorter than its header says")
+            }
+            let pl = plines[i]
+            let keeps = pl.starts_with(" ")
+            let deletes = pl.starts_with("-")
+            if !keeps && !deletes && !pl.starts_with("+") {
+                return Err("line ${i + 1}: hunk is shorter than its header says")
+            }
+            if (!deletes && new_left == 0) || ((keeps || deletes) && old_left == 0) {
+                return Err("line ${i + 1}: hunk does not match the counts in its header")
+            }
+            // "\ No newline at end of file" under a line says that its newline is not part of the text
+            let no_newline = i + 1 < plines.len() && plines[i + 1].starts_with("\\ ")
+            let shown = strings.substring(pl, 1, strings.len(pl))
+            let text = if no_newline { shown } else { "${shown}\n" }
+            if keeps || deletes {
+                if pos >= src.len() || src[pos] != text {
+                    return Err("line ${i + 1}: does not match original line ${pos + 1}")
+                }
+                pos = pos + 1
+                old_left = old_left - 1
+            }
+            if !deletes {
+                out.push(text)
+                new_left = new_left - 1
+            }
+            i = if no_newline { i + 2 } else { i + 1 }
+        }
+    }
+    while pos < src.len() {
+        out.push(src[pos])
+        pos = pos + 1
+    }
+    // only the last line of a text can lack its newline
+    let mut n = 0
+    while n + 1 < out.len() {
+        if !out[n].ends_with("\n") {
+            return Err("the patch leaves line ${n + 1} without a newline, and more lines follow it")
+        }
+        n = n + 1
+    }
+    Ok(unlines(out))
+}
+
+/// The ranges of one hunk header. `old_before` and `new_before` count the lines ahead of the hunk on each side.
+struct Hunk {
+    old_before: int,
+    old_len: int,
+    new_before: int,
+    new_len: int,
+}
+
+/// Read `@@ -start,len +start,len @@`, with either `,len` left out when it is 1 and any text after the second `@@`.
+fn parse_header(header: string) -> Option<Hunk> {
+    let parts: Vec<string> = header.split(" ").collect()
+    if parts.len() < 4 || parts[0] != "@@" || parts[3] != "@@" {
+        return None
+    }
+    let (old_before, old_len) = parse_range(parts[1], "-")?
+    let (new_before, new_len) = parse_range(parts[2], "+")?
+    Some(Hunk { old_before: old_before, old_len: old_len, new_before: new_before, new_len: new_len })
+}
+
+/// The lines before a range and the lines in it. An empty range names the line before it, any other its first line.
+fn parse_range(text: string, sign: string) -> Option<(int, int)> {
+    let numbers = text.strip_prefix(sign)?
+    let nums: Vec<string> = numbers.split(",").collect()
+    if nums.len() > 2 {
+        return None
+    }
+    let start = parse_count(nums[0])?
+    let len = if nums.len() == 2 { parse_count(nums[1])? } else { 1 }
+    if len == 0 {
+        return Some((start, 0))
+    }
+    if start == 0 {
+        return None
+    }
+    Some((start - 1, len))
+}
+
+fn parse_count(text: string) -> Option<int> {
+    if text.starts_with("+") {
+        return None
+    }
+    match text.parse::<int>() {
+        Ok(n) if n >= 0 => Some(n),
+        _ => None,
+    }
+}

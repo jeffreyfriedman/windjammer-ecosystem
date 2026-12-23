@@ -1,0 +1,248 @@
+use std::strings
+use crate::apply
+use crate::diff
+use crate::distance
+use crate::lines
+use crate::unified
+use crate::unlines
+
+/// Small deterministic generator so the property runs the same everywhere. One text in three has no final newline.
+fn next(seed: int) -> int {
+    (seed * 1103515245 + 12345) % 2147483648
+}
+
+/// Whether the patch from `a` to `b`, applied to `a`, gives exactly `b`.
+fn round_trips(a: string, b: string, context: int) -> bool {
+    apply(unified(a, b, "a", "b", context), a) == Ok(b)
+}
+
+fn gen_text(seed: int, max_lines: int) -> string {
+    let mut s = next(seed)
+    let count = s % (max_lines + 1)
+    let mut out = ""
+    let mut i = 0
+    while i < count {
+        s = next(s)
+        out = "${out}l${s / 65536 % 4}\n"
+        i = i + 1
+    }
+    if count > 0 && next(s) / 65536 % 3 == 0 {
+        return strings.substring(out, 0, strings.len(out) - 1)
+    }
+    out
+}
+
+@test
+fn test_lines_keep_their_newlines() {
+    assert_eq(lines("a\nb\n"), ["a\n", "b\n"])
+    assert_eq(lines("a\nb"), ["a\n", "b"])
+    assert_eq(lines("").len(), 0)
+    assert_eq(lines("\n\n"), ["\n", "\n"])
+    assert_eq(unlines(lines("a\n\nb")), "a\n\nb")
+}
+
+@test
+fn test_identical_texts_have_empty_diff() {
+    assert_eq(distance(diff("a\nb\n", "a\nb\n")), 0)
+    assert_eq(unified("a\nb\n", "a\nb\n", "x", "y", 3), "")
+}
+
+@test
+fn test_distance_is_minimal_on_known_cases() {
+    assert_eq(distance(diff("", "a\nb\n")), 2)
+    assert_eq(distance(diff("a\nb\n", "")), 2)
+    assert_eq(distance(diff("a\nb\nc\n", "a\nx\nc\n")), 2)
+    assert_eq(distance(diff("a\nb\nc\na\nb\nb\na\n", "c\nb\na\nb\na\nc\n")), 5)
+}
+
+@test
+fn test_unified_output_exact() {
+    let patch = unified("a\nb\nc\nd\ne\nf\ng\n", "a\nb\nX\nd\ne\nf\ng\n", "old", "new", 1)
+    assert_eq(patch, "--- old\n+++ new\n@@ -2,3 +2,3 @@\n b\n-c\n+X\n d\n")
+}
+
+@test
+fn test_unified_splits_distant_changes_into_hunks() {
+    let a = "1\n2\n3\n4\n5\n6\n7\n8\n9\n"
+    let b = "1\nX\n3\n4\n5\n6\n7\nY\n9\n"
+    let patch = unified(a, b, "a", "b", 1)
+    assert_eq(patch, "--- a\n+++ b\n@@ -1,3 +1,3 @@\n 1\n-2\n+X\n 3\n@@ -7,3 +7,3 @@\n 7\n-8\n+Y\n 9\n")
+}
+
+@test
+fn test_apply_round_trips_known_cases() {
+    let a = "a\nb\nc\n"
+    let b = "a\nc\nd\n"
+    assert(round_trips(a, b, 3))
+    assert(round_trips("", b, 3))
+    assert(round_trips(a, "", 3))
+}
+
+@test
+fn test_header_leaves_out_a_length_of_one() {
+    assert_eq(unified("a\n", "b\n", "a1", "b1", 3), "--- a1\n+++ b1\n@@ -1 +1 @@\n-a\n+b\n")
+    assert_eq(unified("", "b\n", "a", "b", 3), "--- a\n+++ b\n@@ -0,0 +1 @@\n+b\n")
+    assert_eq(unified("b\n", "", "a", "b", 3), "--- a\n+++ b\n@@ -1 +0,0 @@\n-b\n")
+    assert_eq(unified("a\nb\nc\n", "a\nb\nd\nc\n", "a", "b", 0), "--- a\n+++ b\n@@ -2,0 +3 @@\n+d\n")
+    assert_eq(unified("a\nb\nc\n", "a\nc\n", "a", "b", 0), "--- a\n+++ b\n@@ -2 +1,0 @@\n-b\n")
+}
+
+@test
+fn test_header_of_an_emptied_or_filled_text() {
+    assert_eq(unified("a\nb\n", "", "a", "b", 3), "--- a\n+++ b\n@@ -1,2 +0,0 @@\n-a\n-b\n")
+    assert_eq(unified("", "a\nb\n", "a", "b", 3), "--- a\n+++ b\n@@ -0,0 +1,2 @@\n+a\n+b\n")
+}
+
+@test
+fn test_missing_final_newline_is_a_change() {
+    let mark = "\\ No newline at end of file\n"
+    let added = unified("a\nb", "a\nb\n", "a", "b", 3)
+    assert_eq(added, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n${mark}+b\n")
+    assert_eq(apply(added, "a\nb"), Ok("a\nb\n"))
+    let removed = unified("a\nb\n", "a\nb", "a", "b", 3)
+    assert_eq(removed, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+b\n${mark}")
+    assert_eq(apply(removed, "a\nb\n"), Ok("a\nb"))
+    let both = unified("a\nb", "c\nb", "a", "b", 3)
+    assert_eq(both, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n+c\n b\n${mark}")
+    assert_eq(apply(both, "a\nb"), Ok("c\nb"))
+    assert_eq(unified("a\nb", "a\nb", "a", "b", 3), "")
+}
+
+@test
+fn test_apply_checks_the_final_newline_of_the_original() {
+    let mark = "\\ No newline at end of file\n"
+    // the patch says the last line ends in a newline and it does not, and the other way round
+    assert_eq(apply("@@ -1 +1 @@\n-b\n+c\n", "b").is_err(), true)
+    assert_eq(apply("@@ -1 +1 @@\n-b\n${mark}+c\n", "b\n").is_err(), true)
+    // a line without a newline can only be the last one of the result
+    assert_eq(apply("@@ -1 +1 @@\n-a\n+z\n${mark}", "a\nb\n").is_err(), true)
+    assert_eq(apply("@@ -1 +1,2 @@\n-a\n+z\n${mark}+y\n", "a\n").is_err(), true)
+    // the marker belongs to the line before it, once
+    assert_eq(apply("@@ -1 +1 @@\n${mark}-a\n+z\n", "a\n").is_err(), true)
+    assert_eq(apply("@@ -1 +1 @@\n-a\n+z\n${mark}${mark}", "a\n").is_err(), true)
+}
+
+@test
+fn test_apply_accepts_what_diff_u_writes() {
+    // `diff -u` puts a tab and a time after each name, and `-p` puts the enclosing function after the header
+    let patch = "--- a.c\t2026-01-02 03:04:05\n+++ b.c\t2026-01-02 03:04:06\n@@ -1,2 +1 @@ int main(void)\n x\n-y\n"
+    assert_eq(apply(patch, "x\ny\nz\n"), Ok("x\nz\n"))
+    // lines that look like headers are read by the counts of their hunk
+    let dashes = unified("-- a\nk\n", "++ b\nk\n", "a", "b", 3)
+    assert_eq(dashes, "--- a\n+++ b\n@@ -1,2 +1,2 @@\n--- a\n+++ b\n k\n")
+    assert_eq(apply(dashes, "-- a\nk\n"), Ok("++ b\nk\n"))
+}
+
+@test
+fn test_apply_refuses_a_hunk_that_does_not_match_its_counts() {
+    let head = "--- a\n+++ b\n"
+    let src = "a\nb\nc\n"
+    assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n b\n c\n", src), Ok("z\nb\nc\n"))
+    // cut short at the end of the patch, or by the next hunk
+    assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n", src).is_err(), true)
+    assert_eq(apply("${head}@@ -1,3 +1,3 @@\n-a\n+z\n b\n", src).is_err(), true)
+    assert_eq(apply("${head}@@ -1,3 +1,3 @@\n", src).is_err(), true)
+    assert_eq(apply("${head}@@ -1,2 +1,2 @@\n-a\n+z\n@@ -3 +3 @@\n-c\n+y\n", src).is_err(), true)
+    // longer than its header, on either side
+    assert_eq(apply("${head}@@ -1 +1 @@\n-a\n+z\n b\n", src).is_err(), true)
+    assert_eq(apply("${head}@@ -1,2 +1 @@\n-a\n+z\n b\n", src).is_err(), true)
+    assert_eq(apply("${head}@@ -1 +1,2 @@\n-a\n-b\n+z\n+y\n", src).is_err(), true)
+    // a header with nothing after it, and a last line cut in the middle
+    assert_eq(apply(head, src).is_err(), true)
+    assert_eq(apply("${head}@@ -1 +1 @@\n-a\n+z", src).is_err(), true)
+    assert_eq(apply("${head}@@ -1 +1 @@\n-a\n+z\n@@ -3", src).is_err(), true)
+}
+
+@test
+fn test_apply_checks_where_a_hunk_says_it_starts() {
+    let src = "a\nb\nc\n"
+    assert_eq(apply("@@ -2 +2 @@\n-b\n+z\n", src), Ok("a\nz\nc\n"))
+    assert_eq(apply("@@ -2 +3 @@\n-b\n+z\n", src).is_err(), true)
+    assert_eq(apply("@@ -1 +0,0 @@\n-a\n@@ -3 +2 @@\n-c\n+y\n", src), Ok("b\ny\n"))
+    assert_eq(apply("@@ -1 +0,0 @@\n-a\n@@ -3 +3 @@\n-c\n+y\n", src).is_err(), true)
+    assert_eq(apply("@@ -1 +1,0 @@\n-a\n", src).is_err(), true)
+    // before the end of the hunk ahead of it, and past the end of the original
+    assert_eq(apply("@@ -2 +2 @@\n-b\n+z\n@@ -1 +3 @@\n-c\n+y\n", src).is_err(), true)
+    assert_eq(apply("@@ -9,0 +10 @@\n+z\n", src).is_err(), true)
+}
+
+@test
+fn test_apply_refuses_a_malformed_hunk_header() {
+    assert_eq(apply("@@ -1 +1 @@\n-a\n+z\n", "a\n"), Ok("z\n"))
+    for header in ["@@ -1 +1", "@@ -1 @@", "@@ 1 +1 @@", "@@ -1 1 @@", "@@ -0 +1 @@", "@@ -1, +1 @@", "@@ -1,1,1 +1 @@", "@@ -+1 +1 @@", "@@ -1,-1 +1 @@", "@@ -x +1 @@", "@@ -99999999999999999999 +1 @@", "@@ -1 +1 @@x"] {
+        assert_eq(apply("${header}\n-a\n+z\n", "a\n"), Err("line 1: bad hunk header '${header}'"))
+    }
+}
+
+@test
+fn test_text_beyond_ascii_round_trips() {
+    let a = "né\n日本\nß"
+    let b = "né\n日本語\nß\n"
+    assert(round_trips(a, b, 1))
+    assert(round_trips(b, a, 0))
+}
+
+@test
+fn test_apply_empty_patch_is_identity() {
+    assert_eq(apply("", "a\nb\n"), Ok("a\nb\n"))
+}
+
+@test
+fn test_apply_rejects_mismatched_context() {
+    let patch = unified("a\nb\nc\n", "a\nX\nc\n", "a", "b", 1)
+    assert(apply(patch, "a\nQ\nc\n").is_err())
+    assert(apply(patch, "").is_err())
+}
+
+@test
+fn test_apply_rejects_garbage() {
+    assert(apply("not a patch\n", "a\n").is_err())
+    assert(apply("@@ nonsense @@\n", "a\n").is_err())
+}
+
+@test
+fn test_property_apply_diff_round_trips() {
+    let mut seed = 7
+    let mut cases = 0
+    while cases < 200 {
+        seed = next(seed)
+        let a = gen_text(seed, 12)
+        seed = next(seed)
+        let b = gen_text(seed, 12)
+        let ctx = cases % 4
+        assert(round_trips(a, b, ctx))
+        cases = cases + 1
+    }
+}
+
+@test
+fn test_property_script_replays_both_sides() {
+    let mut seed = 99
+    let mut cases = 0
+    while cases < 200 {
+        seed = next(seed)
+        let a = gen_text(seed, 10)
+        seed = next(seed)
+        let b = gen_text(seed, 10)
+        let edits = diff(a, b)
+        let mut left: Vec<string> = Vec::new()
+        let mut right: Vec<string> = Vec::new()
+        for e in edits {
+            match e.op {
+                crate::Op::Keep => {
+                    left.push(e.line)
+                    right.push(e.line)
+                }
+                crate::Op::Delete => {
+                    left.push(e.line)
+                }
+                crate::Op::Insert => {
+                    right.push(e.line)
+                }
+            }
+        }
+        assert_eq(unlines(left), a)
+        assert_eq(unlines(right), b)
+        cases = cases + 1
+    }
+}

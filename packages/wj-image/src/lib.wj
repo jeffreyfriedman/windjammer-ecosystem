@@ -1,0 +1,186 @@
+//! General-purpose image decoding from byte slices, without touching the file system. Reads uncompressed 24-bit BMP
+//! into 8-bit RGB. Input is treated as untrusted: every refusal is a named error string and no function panics on bad
+//! bytes.
+
+/// Largest accepted width or height, in pixels.
+pub const MAX_DIMENSION: int = 16384
+/// Largest accepted decoded image, in bytes (`width * height * 3`).
+pub const MAX_PIXEL_BYTES: int = 268435456
+
+const FILE_HEADER_LEN: int = 14
+const INFO_HEADER_LEN: int = 40
+
+/// A decoded image: 8-bit sRGB, three bytes per pixel, row-major, top row first.
+pub struct Image {
+    pub width: int,
+    pub height: int,
+    pub rgb: Vec<u8>,
+}
+
+fn u16_at(bytes: Vec<u8>, at: int) -> int {
+    (bytes[at] as int) | ((bytes[at + 1] as int) << 8)
+}
+
+fn u32_at(bytes: Vec<u8>, at: int) -> int {
+    u16_at(bytes, at) | (u16_at(bytes, at + 2) << 16)
+}
+
+fn i32_at(bytes: Vec<u8>, at: int) -> int {
+    let v = u32_at(bytes, at)
+    if v >= 2147483648 {
+        return v - 4294967296
+    }
+    v
+}
+
+fn has_bmp_signature(bytes: Vec<u8>) -> bool {
+    bytes.len() >= 2 && bytes[0] == (66 as u8) && bytes[1] == (77 as u8)
+}
+
+// Bytes in one stored row: three per pixel, padded to a multiple of 4. Both dimensions must be positive and within
+// the caps; the size test divides rather than multiplies, so no intermediate value can overflow.
+fn row_stride(width: int, height: int) -> Result<int, string> {
+    if width == 0 {
+        return Err("zero width")
+    }
+    if width < 0 {
+        return Err("negative width")
+    }
+    if height == 0 {
+        return Err("zero height")
+    }
+    if height < 0 {
+        return Err("negative height")
+    }
+    if width > MAX_DIMENSION || height > MAX_DIMENSION {
+        return Err("image dimension too large")
+    }
+    if width > MAX_PIXEL_BYTES / 3 / height {
+        return Err("image pixel data too large")
+    }
+    Ok((width * 3 + 3) / 4 * 4)
+}
+
+/// Decode an image, choosing the format from its leading bytes. Only BMP (`BM`) is recognized.
+pub fn decode(bytes: Vec<u8>) -> Result<Image, string> {
+    if has_bmp_signature(bytes) {
+        return decode_bmp(bytes)
+    }
+    Err("unrecognized image format")
+}
+
+/// Decode a 24-bit uncompressed BMP with a BITMAPINFOHEADER or larger info header, stored bottom-up (positive height)
+/// or top-down (negative height).
+pub fn decode_bmp(bytes: Vec<u8>) -> Result<Image, string> {
+    if !has_bmp_signature(bytes) {
+        return Err("not a BMP file")
+    }
+    let total = bytes.len() as int
+    if total < FILE_HEADER_LEN {
+        return Err("truncated BMP file header")
+    }
+    if total < FILE_HEADER_LEN + 4 {
+        return Err("truncated BMP info header")
+    }
+    let header_size = u32_at(bytes, 14)
+    if header_size < INFO_HEADER_LEN {
+        return Err("unsupported BMP header size")
+    }
+    let header_end = FILE_HEADER_LEN + header_size
+    if header_end > total {
+        return Err("truncated BMP info header")
+    }
+    let width = i32_at(bytes, 18)
+    let stored_height = i32_at(bytes, 22)
+    let top_down = stored_height < 0
+    let height = if top_down { -stored_height } else { stored_height }
+    if u16_at(bytes, 28) != 24 {
+        return Err("unsupported bit depth")
+    }
+    if u32_at(bytes, 30) != 0 {
+        return Err("unsupported compression")
+    }
+    let stride = row_stride(width, height)?
+    let offset = u32_at(bytes, 10)
+    if offset < header_end || offset > total {
+        return Err("pixel offset out of range")
+    }
+    if stride * height > total - offset {
+        return Err("truncated BMP pixel data")
+    }
+    let mut rgb: Vec<u8> = []
+    let mut y = 0
+    while y < height {
+        let stored_row = if top_down { y } else { height - 1 - y }
+        let row_at = offset + stored_row * stride
+        let mut x = 0
+        while x < width {
+            let at = row_at + x * 3
+            // Stored as blue, green, red.
+            rgb.push(bytes[at + 2])
+            rgb.push(bytes[at + 1])
+            rgb.push(bytes[at])
+            x = x + 1
+        }
+        y = y + 1
+    }
+    Ok(Image { width: width, height: height, rgb: rgb })
+}
+
+fn push_u16(out: Vec<u8>, value: int) -> Vec<u8> {
+    let mut o = out
+    o.push((value & 255) as u8)
+    o.push(((value >> 8) & 255) as u8)
+    o
+}
+
+fn push_u32(out: Vec<u8>, value: int) -> Vec<u8> {
+    push_u16(push_u16(out, value & 65535), (value >> 16) & 65535)
+}
+
+/// Encode `img` as a bottom-up 24-bit uncompressed BMP with a 40-byte BITMAPINFOHEADER. `img.rgb` must hold exactly
+/// `width * height * 3` bytes, within the same size limits as decoding.
+pub fn encode_bmp24(img: Image) -> Result<Vec<u8>, string> {
+    let stride = row_stride(img.width, img.height)?
+    if (img.rgb.len() as int) != img.width * img.height * 3 {
+        return Err("pixel buffer does not match dimensions")
+    }
+    let data_len = stride * img.height
+    let offset = FILE_HEADER_LEN + INFO_HEADER_LEN
+    let mut out: Vec<u8> = [66 as u8, 77 as u8]
+    out = push_u32(out, offset + data_len)
+    out = push_u32(out, 0)
+    out = push_u32(out, offset)
+    out = push_u32(out, INFO_HEADER_LEN)
+    out = push_u32(out, img.width)
+    out = push_u32(out, img.height)
+    out = push_u16(out, 1)
+    out = push_u16(out, 24)
+    out = push_u32(out, 0)
+    out = push_u32(out, data_len)
+    // Resolution and palette counts, all unspecified.
+    out = push_u32(out, 0)
+    out = push_u32(out, 0)
+    out = push_u32(out, 0)
+    out = push_u32(out, 0)
+    let padding = stride - img.width * 3
+    let mut y = img.height - 1
+    while y >= 0 {
+        let row_at = y * img.width * 3
+        let mut x = 0
+        while x < img.width {
+            let at = row_at + x * 3
+            out.push(img.rgb[at + 2])
+            out.push(img.rgb[at + 1])
+            out.push(img.rgb[at])
+            x = x + 1
+        }
+        let mut p = 0
+        while p < padding {
+            out.push(0 as u8)
+            p = p + 1
+        }
+        y = y - 1
+    }
+    Ok(out)
+}

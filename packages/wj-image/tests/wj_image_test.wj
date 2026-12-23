@@ -1,0 +1,302 @@
+use crate::Image
+use crate::decode
+use crate::decode_bmp
+use crate::encode_bmp24
+use crate::MAX_DIMENSION
+use crate::MAX_PIXEL_BYTES
+
+// Every fixture is built here, byte by byte.
+
+fn le16(out: Vec<u8>, v: int) -> Vec<u8> {
+    let mut o = out
+    o.push((v & 255) as u8)
+    o.push(((v >> 8) & 255) as u8)
+    o
+}
+
+// Negative values are written in two's complement.
+fn le32(out: Vec<u8>, v: int) -> Vec<u8> {
+    le16(le16(out, v & 65535), (v >> 16) & 65535)
+}
+
+fn append(out: Vec<u8>, extra: Vec<u8>) -> Vec<u8> {
+    let mut o = out
+    for b in extra {
+        o.push(b)
+    }
+    o
+}
+
+fn zeros(out: Vec<u8>, n: int) -> Vec<u8> {
+    let mut o = out
+    let mut i = 0
+    while i < n {
+        o.push(0 as u8)
+        i = i + 1
+    }
+    o
+}
+
+// File header and info header. Info header bytes past the first 40 are zero.
+fn headers(
+    header_size: int,
+    width: int,
+    height: int,
+    bpp: int,
+    compression: int,
+    offset: int,
+) -> Vec<u8> {
+    let mut b: Vec<u8> = [66 as u8, 77 as u8]
+    b = le32(b, 0)
+    b = le32(b, 0)
+    b = le32(b, offset)
+    b = le32(b, header_size)
+    b = le32(b, width)
+    b = le32(b, height)
+    b = le16(b, 1)
+    b = le16(b, bpp)
+    b = le32(b, compression)
+    zeros(b, header_size - 20)
+}
+
+fn plain(width: int, height: int) -> Vec<u8> {
+    headers(40, width, height, 24, 0, 54)
+}
+
+// Two 3-pixel rows as stored: BGR triples, then 3 padding bytes that must never reach the output.
+fn stored_rows() -> Vec<u8> {
+    [
+        1 as u8, 2 as u8, 3 as u8, 4 as u8, 5 as u8, 6 as u8, 7 as u8, 8 as u8, 9 as u8, 238 as u8, 238 as u8, 238 as u8,
+        11 as u8, 12 as u8, 13 as u8, 14 as u8, 15 as u8, 16 as u8, 17 as u8, 18 as u8, 19 as u8, 221 as u8, 221 as u8, 221 as u8,
+    ]
+}
+
+fn first_stored_row_rgb() -> Vec<u8> {
+    [3 as u8, 2 as u8, 1 as u8, 6 as u8, 5 as u8, 4 as u8, 9 as u8, 8 as u8, 7 as u8]
+}
+
+fn second_stored_row_rgb() -> Vec<u8> {
+    [13 as u8, 12 as u8, 11 as u8, 16 as u8, 15 as u8, 14 as u8, 19 as u8, 18 as u8, 17 as u8]
+}
+
+fn error_of(result: Result<Image, string>) -> string {
+    match result {
+        Ok(_) => "decoded",
+        Err(e) => e,
+    }
+}
+
+fn check_image(result: Result<Image, string>, width: int, height: int, rgb: Vec<u8>) {
+    match result {
+        Ok(img) => {
+            assert_eq(img.width, width)
+            assert_eq(img.height, height)
+            assert_eq(img.rgb, rgb)
+        },
+        Err(e) => assert_eq(e, "decoded"),
+    }
+}
+
+@test
+fn test_decode_bottom_up_puts_the_last_stored_row_on_top() {
+    let file = append(plain(3, 2), stored_rows())
+    check_image(decode_bmp(file), 3, 2, append(second_stored_row_rgb(), first_stored_row_rgb()))
+}
+
+@test
+fn test_decode_top_down_keeps_stored_row_order() {
+    let file = append(plain(3, -2), stored_rows())
+    check_image(decode_bmp(file), 3, 2, append(first_stored_row_rgb(), second_stored_row_rgb()))
+}
+
+@test
+fn test_decode_sniffs_the_bm_signature() {
+    let file = append(plain(3, -2), stored_rows())
+    check_image(decode(file), 3, 2, append(first_stored_row_rgb(), second_stored_row_rgb()))
+}
+
+@test
+fn test_decode_accepts_a_larger_info_header_and_a_gap_before_the_pixels() {
+    // A 108-byte header ends at offset 122; the pixels start 4 bytes later.
+    let file = append(zeros(headers(108, 3, -2, 24, 0, 126), 4), stored_rows())
+    check_image(decode_bmp(file), 3, 2, append(first_stored_row_rgb(), second_stored_row_rgb()))
+}
+
+@test
+fn test_decode_refuses_an_unknown_signature() {
+    assert_eq(
+        error_of(decode([137 as u8, 80 as u8, 78 as u8, 71 as u8])),
+        "unrecognized image format",
+    )
+    assert_eq(error_of(decode([66 as u8])), "unrecognized image format")
+    assert_eq(error_of(decode([])), "unrecognized image format")
+}
+
+@test
+fn test_decode_bmp_refuses_a_missing_signature() {
+    assert_eq(error_of(decode_bmp([80 as u8, 54 as u8])), "not a BMP file")
+}
+
+@test
+fn test_refuses_a_truncated_file_header() {
+    assert_eq(error_of(decode([66 as u8, 77 as u8, 0 as u8])), "truncated BMP file header")
+    assert_eq(error_of(decode_bmp(zeros([66 as u8, 77 as u8], 11))), "truncated BMP file header")
+}
+
+@test
+fn test_refuses_a_truncated_info_header() {
+    // No room for the header size field, then a header that stops one byte short.
+    assert_eq(error_of(decode_bmp(zeros([66 as u8, 77 as u8], 12))), "truncated BMP info header")
+    let full = plain(1, 1)
+    assert_eq(error_of(decode_bmp(full[0..53])), "truncated BMP info header")
+}
+
+@test
+fn test_refuses_an_info_header_shorter_than_40_bytes() {
+    let mut b: Vec<u8> = [66 as u8, 77 as u8]
+    b = zeros(b, 8)
+    b = le32(b, 26)
+    b = le32(b, 12)
+    b = zeros(b, 12)
+    assert_eq(error_of(decode_bmp(b)), "unsupported BMP header size")
+}
+
+@test
+fn test_refuses_zero_width() {
+    assert_eq(error_of(decode_bmp(plain(0, 1))), "zero width")
+}
+
+@test
+fn test_refuses_negative_width() {
+    assert_eq(error_of(decode_bmp(plain(-3, 1))), "negative width")
+}
+
+@test
+fn test_refuses_zero_height() {
+    assert_eq(error_of(decode_bmp(plain(1, 0))), "zero height")
+}
+
+@test
+fn test_refuses_bit_depths_other_than_24() {
+    assert_eq(error_of(decode_bmp(headers(40, 1, 1, 8, 0, 54))), "unsupported bit depth")
+    assert_eq(error_of(decode_bmp(headers(40, 1, 1, 32, 0, 54))), "unsupported bit depth")
+}
+
+@test
+fn test_refuses_compression() {
+    assert_eq(error_of(decode_bmp(headers(40, 1, 1, 24, 1, 54))), "unsupported compression")
+    assert_eq(error_of(decode_bmp(headers(40, 1, 1, 24, 3, 54))), "unsupported compression")
+}
+
+@test
+fn test_refuses_a_pixel_offset_inside_the_headers() {
+    let file = zeros(headers(40, 1, 1, 24, 0, 53), 4)
+    assert_eq(error_of(decode_bmp(file)), "pixel offset out of range")
+}
+
+@test
+fn test_refuses_a_pixel_offset_past_the_end() {
+    let file = zeros(headers(40, 1, 1, 24, 0, 59), 4)
+    assert_eq(error_of(decode_bmp(file)), "pixel offset out of range")
+    let huge = zeros(headers(40, 1, 1, 24, 0, 4294967295), 4)
+    assert_eq(error_of(decode_bmp(huge)), "pixel offset out of range")
+}
+
+@test
+fn test_refuses_truncated_pixel_data() {
+    // One byte short of the last row's padding.
+    let file = append(plain(3, 2), stored_rows()[0..23])
+    assert_eq(error_of(decode_bmp(file)), "truncated BMP pixel data")
+    assert_eq(error_of(decode_bmp(plain(1, 1))), "truncated BMP pixel data")
+}
+
+@test
+fn test_dimension_cap() {
+    assert_eq(MAX_DIMENSION, 16384)
+    // At the cap the dimensions are accepted and only the missing pixels are reported.
+    assert_eq(error_of(decode_bmp(plain(16384, 1))), "truncated BMP pixel data")
+    assert_eq(error_of(decode_bmp(plain(1, 16384))), "truncated BMP pixel data")
+    assert_eq(error_of(decode_bmp(plain(16385, 1))), "image dimension too large")
+    assert_eq(error_of(decode_bmp(plain(1, 16385))), "image dimension too large")
+    assert_eq(error_of(decode_bmp(plain(1, -16385))), "image dimension too large")
+    assert_eq(error_of(decode_bmp(plain(2147483647, 2147483647))), "image dimension too large")
+    assert_eq(error_of(decode_bmp(plain(1, -2147483648))), "image dimension too large")
+}
+
+@test
+fn test_pixel_byte_cap() {
+    assert_eq(MAX_PIXEL_BYTES, 268435456)
+    // 16384 x 5461 x 3 is just under the cap; one more row is over it.
+    assert_eq(error_of(decode_bmp(plain(16384, 5461))), "truncated BMP pixel data")
+    assert_eq(error_of(decode_bmp(plain(16384, 5462))), "image pixel data too large")
+    assert_eq(error_of(decode_bmp(plain(16384, -16384))), "image pixel data too large")
+}
+
+@test
+fn test_encode_writes_a_bottom_up_padded_file() {
+    let img = Image { width: 1, height: 2, rgb: [
+        1 as u8,
+        2 as u8,
+        3 as u8,
+        4 as u8,
+        5 as u8,
+        6 as u8,
+    ] }
+    let mut expected: Vec<u8> = [66 as u8, 77 as u8]
+    expected = le32(expected, 62)
+    expected = le32(expected, 0)
+    expected = le32(expected, 54)
+    expected = le32(expected, 40)
+    expected = le32(expected, 1)
+    expected = le32(expected, 2)
+    expected = le16(expected, 1)
+    expected = le16(expected, 24)
+    expected = le32(expected, 0)
+    expected = le32(expected, 8)
+    expected = zeros(expected, 16)
+    expected = append(
+        expected,
+        [6 as u8, 5 as u8, 4 as u8, 0 as u8, 3 as u8, 2 as u8, 1 as u8, 0 as u8],
+    )
+    match encode_bmp24(img) {
+        Ok(bytes) => assert_eq(bytes, expected),
+        Err(e) => assert_eq(e, "encoded"),
+    }
+}
+
+@test
+fn test_encode_then_decode_round_trips() {
+    // Widths 1 to 5 cover every row padding length.
+    let mut width = 1
+    while width <= 5 {
+        let mut rgb: Vec<u8> = []
+        let mut i = 0
+        while i < width * 3 * 3 {
+            rgb.push(((i * 37 + 200) & 255) as u8)
+            i = i + 1
+        }
+        match encode_bmp24(Image { width: width, height: 3, rgb: rgb }) {
+            Ok(bytes) => check_image(decode(bytes), width, 3, rgb),
+            Err(e) => assert_eq(e, "encoded"),
+        }
+        width = width + 1
+    }
+}
+
+fn encode_error(width: int, height: int, rgb: Vec<u8>) -> string {
+    match encode_bmp24(Image { width: width, height: height, rgb: rgb }) {
+        Ok(_) => "encoded",
+        Err(e) => e,
+    }
+}
+
+@test
+fn test_encode_refuses_bad_dimensions_and_buffers() {
+    assert_eq(encode_error(0, 1, []), "zero width")
+    assert_eq(encode_error(-1, 1, []), "negative width")
+    assert_eq(encode_error(1, 0, []), "zero height")
+    assert_eq(encode_error(1, -1, []), "negative height")
+    assert_eq(encode_error(16385, 1, []), "image dimension too large")
+    assert_eq(encode_error(16384, 16384, []), "image pixel data too large")
+    assert_eq(encode_error(1, 1, [0 as u8, 0 as u8]), "pixel buffer does not match dimensions")
+}

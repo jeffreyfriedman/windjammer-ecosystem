@@ -33,6 +33,7 @@
 | wj-hash | Password hashing | std |
 | wj-headers | Security header presets | std |
 | wj-http-client | HTTP result helpers and status checks | std |
+| wj-image | Image decoding from bytes (24-bit BMP), BMP encode | std |
 | wj-inflect | Case conversion, slugs | std |
 | wj-json-doc | Order-preserving JSON, Python-compatible output | std |
 | wj-json-util | JSON pretty-print and helpers | std |

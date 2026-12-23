@@ -5,7 +5,13 @@ use crate::verdict::judge
 
 // The README example: a software record, parsed from JSON text, judged under require = "any".
 fn test_readme_flow_labels_software_and_skips_budget() {
-    let json = "{\"schema\":1,\"harness\":\"chrome-webgl\",\"require\":\"any\",\"renderer\":{\"api\":\"webgl2\",\"strings\":[\"ANGLE (Google, SwiftShader)\"],\"device_type\":\"unknown\"},\"window\":{\"start_unix_ms\":1797933603000,\"end_unix_ms\":1797933605000},\"frames\":[{\"case\":\"spawn-1280x720\",\"draw_ms\":[1.5]}]}"
+    let mut ms = "8.0"
+    let mut i = 1
+    while i < 660 {
+        ms = "${ms},8.0"
+        i = i + 1
+    }
+    let json = "{\"schema\":1,\"harness\":\"chrome-webgl\",\"require\":\"any\",\"renderer\":{\"api\":\"webgl2\",\"strings\":[\"ANGLE (Google, SwiftShader)\"],\"device_type\":\"unknown\"},\"window\":{\"start_unix_ms\":1797933603000,\"end_unix_ms\":1797933605000},\"frames\":[{\"case\":\"spawn-1280x720\",\"draw_ms\":[${ms}]}]}"
     let rec = match parse(json) {
         Ok(r) => r,
         Err(e) => {

@@ -98,7 +98,8 @@ pub fn classify_run(rec: Record, smi_csv: string) -> (Verdict, string) {
             if !binds_to_card(texts, card) {
                 return (Verdict::Unknown, "no renderer string names the card nvidia-smi reports (${card})")
             }
-            (Verdict::Gpu(card), "renderer names ${card} and nvidia-smi shows load in the window")
+            let detail = "renderer names ${card} and nvidia-smi shows load in the window"
+            (Verdict::Gpu(card), detail)
         },
     }
 }

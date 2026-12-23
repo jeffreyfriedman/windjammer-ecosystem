@@ -1,0 +1,66 @@
+// Judge one evidence record.
+//   wj run --interpret --allow fs.read --allow console --allow process --allow env.read bin/judge.wj <record.json> <smi.csv> [--api webgl2|webgpu|...] \
+//       [--budget case:q:max_ms ...]
+// Exit 0 when the record passes its own `require`, 1 when it fails or cannot be read.
+use std::env
+use std::fs
+use std::process
+use std::strings
+use crate::frames::Budget
+use crate::record::parse
+use crate::report::text
+use crate::verdict::judge
+
+fn read(path: string) -> string {
+    match fs.read_to_string(path) {
+        Ok(s) => s,
+        Err(e) => {
+            println("cannot read ${path}: ${e}")
+            process.exit(1)
+            ""
+        },
+    }
+}
+
+fn main() {
+    let args = env::args()
+    if args.len() < 3 {
+        println("usage: judge.wj <record.json> <smi.csv> [--api A] [--budget case:q:max_ms]")
+        process.exit(1)
+    }
+    let mut api = ""
+    let mut budgets: Vec<Budget> = Vec::new()
+    let mut i = 3
+    while i + 1 < args.len() {
+        if args[i] == "--api" {
+            api = args[i + 1]
+        } else if args[i] == "--budget" {
+            let parts = strings.split(args[i + 1], ":")
+            if parts.len() != 3 {
+                println("bad --budget ${args[i + 1]}")
+                process.exit(1)
+            }
+            let q = parts[1].parse::<float>() ?? -1.0
+            let m = parts[2].parse::<float>() ?? -1.0
+            if q <= 0.0 || m <= 0.0 {
+                println("bad --budget ${args[i + 1]}")
+                process.exit(1)
+            }
+            budgets.push(Budget { case: parts[0], q: q, max_ms: m })
+        }
+        i = i + 2
+    }
+    match parse(read(args[1])) {
+        Ok(rec) => {
+            let r = judge(rec, read(args[2]), budgets, api)
+            println(text(r.clone()))
+            if !r.passed {
+                process.exit(1)
+            }
+        },
+        Err(e) => {
+            println(e)
+            process.exit(1)
+        },
+    }
+}

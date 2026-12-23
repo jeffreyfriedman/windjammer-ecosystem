@@ -1,0 +1,322 @@
+use crate::classify::binds_to_card
+use crate::classify::is_gpu
+use crate::classify::is_software
+use crate::classify::names_card
+use crate::frames::Budget
+use crate::frames::measure
+use crate::record::CaseFrames
+use crate::record::Record
+use crate::record::Renderer
+use crate::record::Window
+use crate::record::parse
+use crate::smi::parse_csv
+use crate::smi::parse_timestamp
+use crate::verdict::Report
+use crate::verdict::judge
+
+// Synthetic fixtures: generic renderer strings and a fake sampler CSV; no GPU is involved.
+// The window is 10:00:03.000 to 10:00:05.000 UTC on 2026-12-22; the baseline is 10:00:00.000 to 10:00:02.900.
+
+fn base_ms() -> i64 {
+    parse_timestamp("2026/12/22 10:00:00.000") ?? 0
+}
+
+fn pad3(n: i64) -> string {
+    if n < 10 {
+        return "00${n}"
+    }
+    if n < 100 {
+        return "0${n}"
+    }
+    "${n}"
+}
+
+fn pad2(n: i64) -> string {
+    if n < 10 {
+        return "0${n}"
+    }
+    "${n}"
+}
+
+// Rows every 100 ms from `from` to `to` (offsets in ms from 10:00:00).
+fn rows(card: string, from: i64, to: i64, util: i64, mem: i64) -> string {
+    let mut out = ""
+    let mut t = from
+    while t <= to {
+        out = out + "2026/12/22 10:00:${pad2(t / 1000)}.${pad3(t % 1000)}, ${card}, ${util}, ${mem}, 30.5\n"
+        t = t + 100
+    }
+    out
+}
+
+fn loaded_csv() -> string {
+    rows("Tesla T4", 0, 2900, 0, 100) + rows("Tesla T4", 3000, 5000, 85, 900)
+}
+
+fn idle_csv() -> string {
+    rows("Tesla T4", 0, 5000, 0, 100)
+}
+
+fn flat(n: int, ms: f64) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new()
+    let mut i = 0
+    while i < n {
+        out.push(ms)
+        i = i + 1
+    }
+    out
+}
+
+fn record(require: string, strs: Vec<string>, device_type: string, frame_count: int) -> Record {
+    Record {
+        schema: 1,
+        harness: "chrome-webgl",
+        require: require,
+        renderer: Renderer { api: "webgl2", strings: strs, device_type: device_type },
+        window: Window { start_unix_ms: base_ms() + 3000, end_unix_ms: base_ms() + 5000 },
+        frames: [CaseFrames { case: "spawn-1280x720", draw_ms: flat(frame_count, 8.0) }],
+    }
+}
+
+fn t4() -> Vec<string> {
+    ["ANGLE (NVIDIA, Tesla T4 (0x00001EB8) Direct3D11 vs_5_0 ps_5_0, D3D11)"]
+}
+
+fn swiftshader() -> Vec<string> {
+    ["ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)"]
+}
+
+fn no_budgets() -> Vec<Budget> {
+    Vec::new()
+}
+
+fn run(rec: Record, csv: string) -> Report {
+    judge(rec, csv, no_budgets(), "")
+}
+
+// ---- classification ----
+
+fn test_software_names_match_case_insensitively() {
+    assert(is_software("ANGLE (Google, SwiftShader Device)"))
+    assert(is_software("llvmpipe (LLVM 15.0.7, 256 bits)"))
+    assert(is_software("Mesa lavapipe"))
+    assert(is_software("softpipe"))
+    assert(is_software("Microsoft Basic Render Driver"))
+    assert(is_software("Direct3D11 WARP"))
+    assert(!is_software("NVIDIA GeForce RTX 4090"))
+}
+
+fn test_gpu_strings_need_a_vendor_and_no_software_name() {
+    assert(is_gpu("NVIDIA GeForce RTX 4090"))
+    assert(!is_gpu("ANGLE (NVIDIA, SwiftShader)"))
+    assert(!is_gpu("some renderer nobody has heard of"))
+}
+
+fn test_card_names_match_whole_words() {
+    assert(names_card("ANGLE (NVIDIA, Tesla T4 (0x1EB8))", "Tesla T4"))
+    assert(!names_card("NVIDIA Tesla T40", "Tesla T4"))
+    assert(names_card("NVIDIA RTX PRO 6000 Blackwell", "NVIDIA RTX PRO 6000 Blackwell"))
+    assert(!names_card("anything", "NVIDIA"))
+}
+
+fn test_webgpu_info_binds_by_vendor_and_architecture() {
+    assert(binds_to_card(["nvidia", "turing"], "Tesla T4"))
+    assert(!binds_to_card(["nvidia", "ampere"], "Tesla T4"))
+    assert(!binds_to_card(["amd", "turing"], "Tesla T4"))
+}
+
+// ---- sampler parsing ----
+
+fn test_timestamp_to_unix_ms() {
+    // Python calendar.timegm((2026, 12, 22, 10, 0, 0)) = 1797933600
+    assert_eq(parse_timestamp("2026/12/22 10:00:00.000") ?? 0, 1797933600000)
+    assert_eq(parse_timestamp("2026/12/22 10:00:01.250") ?? 0, 1797933601250)
+    assert_eq(parse_timestamp("1970/01/01 00:00:00") ?? 0, 0)
+    assert(parse_timestamp("not a time").is_none())
+    assert(parse_timestamp("2026/13/22 10:00:00.000").is_none())
+}
+
+fn test_csv_drops_malformed_rows() {
+    let text = "2026/12/22 10:00:00.000, Tesla T4, 5, 300, 25\ngarbage\n\n2026/12/22 10:00:00.100, Tesla T4, x, 300, 25\n"
+    assert_eq(parse_csv(text).len(), 1)
+}
+
+// ---- verdict table: every row, under both require values ----
+
+fn test_software_fails_gpu_and_is_labeled_under_any() {
+    let strict = run(record("gpu", swiftshader(), "unknown", 660), loaded_csv())
+    assert_eq(strict.verdict, "software")
+    assert(!strict.passed)
+    let lax = run(record("any", swiftshader(), "unknown", 660), loaded_csv())
+    assert_eq(lax.verdict, "software")
+    assert(lax.passed)
+    assert_eq(lax.cases[0].field, "software_rendered")
+}
+
+fn test_llvmpipe_and_cpu_device_type_are_software() {
+    let a = run(record("gpu", ["llvmpipe (LLVM 15)"], "unknown", 660), loaded_csv())
+    assert_eq(a.verdict, "software")
+    let b = run(record("gpu", t4(), "cpu", 660), loaded_csv())
+    assert_eq(b.verdict, "software")
+    assert(!b.passed)
+}
+
+fn test_t4_with_load_is_gpu() {
+    let strict = run(record("gpu", t4(), "discrete", 660), loaded_csv())
+    assert_eq(strict.verdict, "gpu")
+    assert_eq(strict.card, "Tesla T4")
+    assert(strict.passed)
+    assert_eq(strict.cases[0].field, "gpu")
+    let lax = run(record("any", t4(), "discrete", 660), loaded_csv())
+    assert_eq(lax.verdict, "gpu")
+    assert(lax.passed)
+}
+
+fn test_t4_with_idle_csv_is_gpu_idle() {
+    let strict = run(record("gpu", t4(), "discrete", 660), idle_csv())
+    assert_eq(strict.verdict, "gpu-idle")
+    assert(!strict.passed)
+    let lax = run(record("any", t4(), "discrete", 660), idle_csv())
+    assert_eq(lax.verdict, "gpu-idle")
+    assert(lax.passed)
+    assert_eq(lax.cases[0].field, "unverified")
+}
+
+fn test_load_without_memory_rise_is_idle() {
+    let csv = rows("Tesla T4", 0, 2900, 0, 100) + rows("Tesla T4", 3000, 5000, 85, 100)
+    assert_eq(run(record("gpu", t4(), "discrete", 660), csv).verdict, "gpu-idle")
+}
+
+fn test_memory_rise_without_utilization_is_idle() {
+    // Memory moves but utilization.gpu never leaves the baseline, and two busy samples are below the minimum of 3.
+    let csv = rows("Tesla T4", 0, 2900, 0, 100) + rows("Tesla T4", 3000, 3100, 90, 900) + rows("Tesla T4", 3200, 5000, 0, 900)
+    assert_eq(run(record("gpu", t4(), "discrete", 660), csv).verdict, "gpu-idle")
+}
+
+fn test_empty_and_unrecognized_strings_are_unknown() {
+    let empty: Vec<string> = Vec::new()
+    assert_eq(run(record("gpu", empty, "unknown", 660), loaded_csv()).verdict, "unknown")
+    assert_eq(run(record("gpu", ["", "  "], "unknown", 660), loaded_csv()).verdict, "unknown")
+    assert_eq(run(record("gpu", ["mystery renderer"], "unknown", 660), loaded_csv()).verdict, "unknown")
+    assert_eq(run(record("any", ["mystery renderer"], "unknown", 660), loaded_csv()).cases[0].field, "unverified")
+    assert(run(record("any", ["mystery renderer"], "unknown", 660), loaded_csv()).passed)
+    assert(!run(record("gpu", ["mystery renderer"], "unknown", 660), loaded_csv()).passed)
+}
+
+fn test_missing_or_short_csv_is_unknown() {
+    assert_eq(run(record("gpu", t4(), "discrete", 660), "").verdict, "unknown")
+    // The CSV stops at 4.0 s; the window ends at 5.0 s.
+    let short = rows("Tesla T4", 0, 2900, 0, 100) + rows("Tesla T4", 3000, 4000, 85, 900)
+    assert_eq(run(record("gpu", t4(), "discrete", 660), short).verdict, "unknown")
+    // The baseline is 1.0 s, below the 2 s minimum.
+    let brief = rows("Tesla T4", 2000, 2900, 0, 100) + rows("Tesla T4", 3000, 5000, 85, 900)
+    assert_eq(run(record("gpu", t4(), "discrete", 660), brief).verdict, "unknown")
+}
+
+fn test_renderer_naming_another_card_is_unknown() {
+    let l4 = rows("NVIDIA L4", 0, 2900, 0, 100) + rows("NVIDIA L4", 3000, 5000, 85, 900)
+    assert_eq(run(record("gpu", t4(), "discrete", 660), l4).verdict, "unknown")
+}
+
+fn test_unknown_require_value_fails() {
+    let r = run(record("maybe", t4(), "discrete", 660), loaded_csv())
+    assert(!r.passed)
+}
+
+fn test_api_mismatch_fails() {
+    let r = judge(record("gpu", t4(), "discrete", 660), loaded_csv(), no_budgets(), "webgpu")
+    assert(!r.passed)
+    assert(r.reason.starts_with("api mismatch"))
+    let ok = judge(record("gpu", t4(), "discrete", 660), loaded_csv(), no_budgets(), "webgl2")
+    assert(ok.passed)
+}
+
+// ---- frames and budgets ----
+
+fn test_599_measured_frames_fail() {
+    // 60 warm-up + 599 measured = 659 frames.
+    assert(measure(flat(659, 8.0)).is_err())
+    assert(measure(flat(660, 8.0)).is_ok())
+    let r = run(record("gpu", t4(), "discrete", 659), loaded_csv())
+    assert_eq(r.verdict, "gpu")
+    assert(!r.passed)
+    assert(r.cases[0].error.contains("599 measured"))
+}
+
+fn test_warmup_frames_are_discarded() {
+    let mut series = flat(60, 500.0)
+    let mut i = 0
+    while i < 600 {
+        series.push(10.0)
+        i = i + 1
+    }
+    let s = measure(series).unwrap()
+    assert_eq(s.n, 600)
+    assert_eq(s.max, 10.0)
+    assert_eq(s.p99, 10.0)
+}
+
+fn test_percentiles_of_a_ramp() {
+    // Measured frames 1.0 .. 600.0 ms after 60 warm-up frames.
+    let mut series = flat(60, 999.0)
+    let mut i = 1
+    while i <= 600 {
+        series.push(i as f64)
+        i = i + 1
+    }
+    let s = measure(series).unwrap()
+    assert_eq(s.p50, 300.0)
+    assert_eq(s.p90, 540.0)
+    assert_eq(s.p95, 570.0)
+    assert_eq(s.p99, 594.0)
+    assert_eq(s.max, 600.0)
+    assert_eq(s.mean, 300.5)
+}
+
+fn budget(max_ms: f64) -> Vec<Budget> {
+    [Budget { case: "spawn-1280x720", q: 0.95, max_ms: max_ms }]
+}
+
+fn test_budget_is_judged_on_gpu_only() {
+    let ok = judge(record("gpu", t4(), "discrete", 660), loaded_csv(), budget(16.7), "")
+    assert(ok.passed)
+    assert(ok.cases[0].budget_lines[0].contains("pass"))
+    let slow = judge(record("gpu", t4(), "discrete", 660), loaded_csv(), budget(4.0), "")
+    assert(!slow.passed)
+    assert(slow.cases[0].budget_lines[0].contains("FAIL"))
+}
+
+fn test_budget_is_not_judged_on_software() {
+    let lax = judge(record("any", swiftshader(), "unknown", 660), loaded_csv(), budget(4.0), "")
+    assert(lax.passed)
+    assert_eq(lax.cases[0].budget_lines[0], "p95 <= 4 ms: not judged: software")
+    let strict = judge(record("gpu", swiftshader(), "unknown", 660), loaded_csv(), budget(4.0), "")
+    assert(!strict.passed)
+}
+
+fn test_gpu_record_with_no_frame_cases_fails() {
+    let mut rec = record("gpu", t4(), "discrete", 660)
+    rec.frames = Vec::new()
+    let r = judge(rec, loaded_csv(), no_budgets(), "")
+    assert(!r.passed)
+    assert_eq(r.reason, "no frame cases")
+}
+
+fn test_budget_for_a_missing_case_fails_and_names_it() {
+    let b = [Budget { case: "no-such-case", q: 0.95, max_ms: 16.7 }]
+    let r = judge(record("gpu", t4(), "discrete", 660), loaded_csv(), b, "")
+    assert(!r.passed)
+    assert(r.reason.contains("no-such-case"))
+}
+
+// ---- JSON record ----
+
+fn test_record_parses_from_json() {
+    let text = "{\"schema\":1,\"harness\":\"chrome-webgl\",\"require\":\"gpu\",\"repo\":\"x\",\"renderer\":{\"api\":\"webgl2\",\"strings\":[\"NVIDIA Tesla T4\"],\"device_type\":\"discrete\"},\"window\":{\"start_unix_ms\":1,\"end_unix_ms\":2},\"frames\":[{\"case\":\"c\",\"draw_ms\":[1.5,2.5],\"interval_ms\":[16.0]}]}"
+    let rec = parse(text).unwrap()
+    assert_eq(rec.require, "gpu")
+    assert_eq(rec.renderer.strings[0], "NVIDIA Tesla T4")
+    assert_eq(rec.frames[0].draw_ms.len(), 2)
+    assert(parse("{\"schema\":2,\"harness\":\"h\",\"require\":\"gpu\",\"renderer\":{\"api\":\"a\",\"strings\":[],\"device_type\":\"d\"},\"window\":{\"start_unix_ms\":1,\"end_unix_ms\":2},\"frames\":[]}").is_err())
+    assert(parse("not json").is_err())
+}

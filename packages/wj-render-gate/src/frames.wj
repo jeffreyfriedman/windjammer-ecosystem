@@ -1,0 +1,69 @@
+use wj_stats::percentile
+use wj_stats::mean
+use wj_stats::max
+
+/// Frames discarded before measuring.
+pub fn warmup_frames() -> int {
+    60
+}
+
+/// Measured frames a case needs after the warm-up. Fewer is a failure, not a smaller sample.
+pub fn min_measured_frames() -> int {
+    600
+}
+
+/// Frame-time statistics for one series, in milliseconds.
+pub struct Stats {
+    pub n: int,
+    pub mean: f64,
+    pub p50: f64,
+    pub p90: f64,
+    pub p95: f64,
+    pub p99: f64,
+    pub max: f64,
+}
+
+/// A frame-time ceiling: the `q` percentile of `draw_ms` must be at most `max_ms`.
+pub struct Budget {
+    pub case: string,
+    pub q: f64,
+    pub max_ms: f64,
+}
+
+/// Drop the warm-up frames and compute the statistics; `Err` when fewer than the required frames remain.
+pub fn measure(series: Vec<f64>) -> Result<Stats, string> {
+    let total = series.len()
+    let skip = warmup_frames()
+    if total < skip + min_measured_frames() {
+        let have = if total > skip { total - skip } else { 0 }
+        return Err("only ${have} measured frames after ${skip} warm-up frames; ${min_measured_frames()} required")
+    }
+    let mut kept: Vec<f64> = Vec::new()
+    let mut i = skip
+    while i < total {
+        kept.push(series[i])
+        i = i + 1
+    }
+    Ok(Stats {
+        n: kept.len(),
+        mean: mean(kept.clone()),
+        p50: percentile(kept.clone(), 0.5),
+        p90: percentile(kept.clone(), 0.9),
+        p95: percentile(kept.clone(), 0.95),
+        p99: percentile(kept.clone(), 0.99),
+        max: max(kept),
+    })
+}
+
+/// Measured frames slower than `limit_ms`.
+pub fn count_over(series: Vec<f64>, limit_ms: f64) -> int {
+    let mut count = 0
+    let mut i = warmup_frames()
+    while i < series.len() {
+        if series[i] > limit_ms {
+            count = count + 1
+        }
+        i = i + 1
+    }
+    count
+}

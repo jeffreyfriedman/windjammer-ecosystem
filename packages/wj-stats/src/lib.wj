@@ -92,3 +92,30 @@ pub fn stdev(xs: Vec<f64>) -> f64 {
     }
     (acc / ((n - 1) as f64)).sqrt()
 }
+
+/// Nearest-rank percentile: the sample at 1-based rank `ceil(q * n)` of the sorted series, with `q` a fraction in
+/// `(0, 1]` (0.95 is p95). `q` at or below 0 gives the smallest sample, `q` at or above 1 the largest, and no
+/// samples give 0.0. The product is rounded to nine decimals before the ceiling so `0.07 * 100` is rank 7, not 8.
+pub fn percentile(xs: Vec<f64>, q: f64) -> f64 {
+    let n = xs.len()
+    if n == 0 {
+        return 0.0
+    }
+    let s = sorted(xs)
+    let scaled = ((q * (n as f64)) * 1000000000.0).round() / 1000000000.0
+    let mut rank = scaled.ceil() as int
+    if rank < 1 {
+        rank = 1
+    }
+    if rank > (n as int) {
+        rank = n as int
+    }
+    let mut i = 1
+    for x in s {
+        if i == rank {
+            return x
+        }
+        i = i + 1
+    }
+    0.0
+}

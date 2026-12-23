@@ -1,0 +1,33 @@
+use crate::verdict::CaseReport
+use crate::verdict::Report
+
+fn case_text(c: CaseReport) -> string {
+    let mut out = "case ${c.case} [${c.field}]"
+    if c.error != "" {
+        out = out + "\n  FAIL: ${c.error}"
+    }
+    match c.stats {
+        Some(s) => {
+            out = out + "\n  n=${s.n} mean=${s.mean} p50=${s.p50} p90=${s.p90} p95=${s.p95} p99=${s.p99} max=${s.max} (draw_ms)"
+        },
+        None => {},
+    }
+    for line in c.budget_lines {
+        out = out + "\n  ${line}"
+    }
+    out
+}
+
+/// Human-readable report: the verdict line first, then each case under the field its verdict allows.
+pub fn text(r: Report) -> string {
+    let mut out = "verdict: ${r.verdict}"
+    if r.card != "" {
+        out = out + " (${r.card})"
+    }
+    out = out + "\nrequire: ${r.require}\nreason: ${r.reason}"
+    for c in r.cases {
+        out = out + "\n" + case_text(c)
+    }
+    let result = if r.passed { "PASS" } else { "FAIL" }
+    out + "\nresult: ${result}"
+}

@@ -1,0 +1,207 @@
+use std::strings
+use crate::classify::binds_to_card
+use crate::classify::is_gpu
+use crate::classify::is_software
+use crate::frames::Budget
+use crate::frames::Stats
+use crate::frames::count_over
+use crate::frames::warmup_frames
+use crate::frames::measure
+use crate::record::Record
+use crate::smi::Load
+use crate::smi::check_load
+use crate::smi::parse_csv
+use wj_stats::percentile
+
+/// What drew the frames. `Unknown` fails closed: nothing turns it into `Gpu`.
+pub enum Verdict {
+    Gpu(string),
+    Software,
+    GpuIdle,
+    Unknown,
+}
+
+/// Verdict as the word written to reports.
+pub fn verdict_name(v: Verdict) -> string {
+    match v {
+        Verdict::Gpu(_) => "gpu",
+        Verdict::Software => "software",
+        Verdict::GpuIdle => "gpu-idle",
+        Verdict::Unknown => "unknown",
+    }
+}
+
+/// The only field name a number may be written under: derived from the verdict, so a software number can never
+/// appear in a field that claims hardware.
+pub fn field_for(v: Verdict) -> string {
+    match v {
+        Verdict::Gpu(_) => "gpu",
+        Verdict::Software => "software_rendered",
+        Verdict::GpuIdle => "unverified",
+        Verdict::Unknown => "unverified",
+    }
+}
+
+/// One case's numbers, under the field its verdict allows.
+pub struct CaseReport {
+    pub case: string,
+    pub field: string,
+    pub stats: Option<Stats>,
+    pub error: string,
+    pub budget_lines: Vec<string>,
+    pub passed: bool,
+}
+
+/// The judge's output for one record.
+pub struct Report {
+    pub verdict: string,
+    pub card: string,
+    pub require: string,
+    pub reason: string,
+    pub cases: Vec<CaseReport>,
+    pub passed: bool,
+}
+
+/// Classify the run from the record and the sampler CSV. Returns the verdict and the reason for it.
+pub fn classify_run(rec: Record, smi_csv: string) -> (Verdict, string) {
+    let texts = rec.renderer.strings
+    if strings.to_lower(rec.renderer.device_type) == "cpu" {
+        return (Verdict::Software, "device_type is cpu")
+    }
+    let mut named = 0
+    for text in texts.clone() {
+        if is_software(text) {
+            return (Verdict::Software, "renderer string names a software rasterizer: ${text}")
+        }
+        if strings.trim(text) != "" {
+            named = named + 1
+        }
+    }
+    if named == 0 {
+        return (Verdict::Unknown, "no renderer strings")
+    }
+    for text in texts.clone() {
+        if strings.trim(text) != "" && !is_gpu(text) {
+            return (Verdict::Unknown, "unrecognized renderer string: ${text}")
+        }
+    }
+    let load = check_load(parse_csv(smi_csv), rec.window.start_unix_ms, rec.window.end_unix_ms)
+    match load {
+        Load::NotCovered(why) => (Verdict::Unknown, why),
+        Load::Idle(why, card) => {
+            if !binds_to_card(texts, card) {
+                return (Verdict::Unknown, "no renderer string names the card nvidia-smi reports")
+            }
+            (Verdict::GpuIdle, why)
+        },
+        Load::Loaded(card) => {
+            if !binds_to_card(texts, card) {
+                return (Verdict::Unknown, "no renderer string names the card nvidia-smi reports (${card})")
+            }
+            let detail = "renderer names ${card} and nvidia-smi shows load in the window"
+            (Verdict::Gpu(card), detail)
+        },
+    }
+}
+
+fn judge_case(frames: Vec<f64>, case: string, field: string, v: Verdict, budgets: Vec<Budget>) -> CaseReport {
+    let name = verdict_name(v)
+    let mut lines: Vec<string> = Vec::new()
+    let mut ok = true
+    let mut stats: Option<Stats> = None
+    let mut error = ""
+    match measure(frames.clone()) {
+        Ok(s) => { stats = Some(s) },
+        Err(e) => {
+            error = e
+            ok = false
+        },
+    }
+    for b in budgets {
+        if b.case != case {
+            continue
+        }
+        let label = "p${b.q * 100.0} <= ${b.max_ms} ms"
+        match v {
+            Verdict::Gpu(_) => {
+                if error != "" {
+                    lines.push("${label}: not judged: ${error}")
+                } else {
+                    let mut tail: Vec<f64> = Vec::new()
+                    let mut i = warmup_frames()
+                    while i < frames.len() {
+                        tail.push(frames[i])
+                        i = i + 1
+                    }
+                    let got = percentile(tail, b.q)
+                    let over = count_over(frames.clone(), b.max_ms)
+                    if got <= b.max_ms {
+                        lines.push("${label}: pass (${got} ms, ${over} frames over)")
+                    } else {
+                        lines.push("${label}: FAIL (${got} ms, ${over} frames over)")
+                        ok = false
+                    }
+                }
+            },
+            _ => {
+                lines.push("${label}: not judged: ${name}")
+            },
+        }
+    }
+    CaseReport { case: case, field: field, stats: stats, error: error, budget_lines: lines, passed: ok }
+}
+
+/// Judge a record. `require` comes from the record: `gpu` fails everything but a `gpu` verdict; `any` passes with
+/// every number labeled by its verdict. `expected_api` (empty for none) must equal `renderer.api`, so a WebGPU case
+/// that silently ran on WebGL2 fails as `api mismatch`.
+pub fn judge(rec: Record, smi_csv: string, budgets: Vec<Budget>, expected_api: string) -> Report {
+    let require = rec.require
+    let (verdict, reason) = classify_run(rec.clone(), smi_csv)
+    let vname = verdict_name(verdict.clone())
+    let field = field_for(verdict.clone())
+    let mut card = ""
+    match verdict.clone() {
+        Verdict::Gpu(c) => { card = c },
+        _ => {},
+    }
+    let mut cases: Vec<CaseReport> = Vec::new()
+    let mut passed = true
+    for c in rec.frames {
+        let report = judge_case(c.draw_ms, c.case, field, verdict.clone(), budgets.clone())
+        if !report.passed {
+            passed = false
+        }
+        cases.push(report)
+    }
+    let mut why = reason
+    if require != "gpu" && require != "any" {
+        passed = false
+        why = "unknown require value: ${require}"
+    } else if require == "gpu" {
+        match verdict {
+            Verdict::Gpu(_) => {},
+            _ => { passed = false },
+        }
+        if rec.frames.len() == 0 {
+            passed = false
+            why = "no frame cases"
+        }
+    }
+    for b in budgets.clone() {
+        let mut found = false
+        for c in rec.frames.clone() {
+            if c.case == b.case {
+                found = true
+            }
+        }
+        if !found {
+            passed = false
+            why = "budget names a case the record lacks: ${b.case}"
+        }
+    }
+    if expected_api != "" && rec.renderer.api != expected_api {
+        passed = false
+        why = "api mismatch: asked for ${expected_api}, ran on ${rec.renderer.api}"
+    }
+    Report { verdict: vname, card: card, require: require, reason: why, cases: cases, passed: passed }
+}

@@ -1,0 +1,188 @@
+use std::strings
+
+/// One `nvidia-smi` sample.
+pub struct Sample {
+    pub t_ms: i64,
+    pub name: string,
+    pub util: i64,
+    pub mem_mb: i64,
+}
+
+/// The load check's outcome: a verdict input, never a pass by default.
+pub enum Load {
+    /// The CSV has no baseline of at least 2 s before the window, or stops before the window ends.
+    NotCovered(string),
+    /// Covered, but the card shows no load above its baseline; carries the reason and the card name.
+    Idle(string, string),
+    /// Covered and loaded; carries the card name from the CSV.
+    Loaded(string),
+}
+
+/// The baseline must span at least this long before the measured window starts.
+pub fn baseline_min_ms() -> i64 {
+    2000
+}
+
+/// The last sample may trail the window end by at most this much (the sampler runs every 100 ms).
+pub fn end_slack_ms() -> i64 {
+    250
+}
+
+/// Measured samples that must exceed the baseline's maximum utilization. Provisional until slice S2 calibrates it.
+pub fn min_loaded_samples() -> int {
+    3
+}
+
+fn days_from_civil(y0: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y0 - 1 } else { y0 }
+    let era = (if y >= 0 { y } else { y - 399 }) / 400
+    let yoe = y - era * 400
+    let mp = (m + 9) % 12
+    let doy = (153 * mp + 2) / 5 + d - 1
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy
+    era * 146097 + doe - 719468
+}
+
+fn to_i64(text: string) -> i64? {
+    let t = strings.trim(text)
+    if t == "" {
+        return None
+    }
+    match t.parse::<int>() {
+        Ok(n) => Some(n as i64),
+        Err(_) => None,
+    }
+}
+
+/// `YYYY/MM/DD HH:MM:SS[.mmm]` read as UTC (the job wrapper runs with `TZ=UTC`) to unix milliseconds.
+pub fn parse_timestamp(text: string) -> i64? {
+    let t = strings.trim(text)
+    let halves = strings.split(t, " ")
+    if halves.len() != 2 {
+        return None
+    }
+    let date = strings.split(halves[0], "/")
+    let clock = strings.split(halves[1], ":")
+    if date.len() != 3 || clock.len() != 3 {
+        return None
+    }
+    let secs = strings.split(clock[2], ".")
+    if secs.len() < 1 || secs.len() > 2 {
+        return None
+    }
+    let y = to_i64(date[0])
+    let mo = to_i64(date[1])
+    let d = to_i64(date[2])
+    let h = to_i64(clock[0])
+    let mi = to_i64(clock[1])
+    let s = to_i64(secs[0])
+    if y.is_none() || mo.is_none() || d.is_none() || h.is_none() || mi.is_none() || s.is_none() {
+        return None
+    }
+    let mut ms: i64 = 0
+    if secs.len() == 2 {
+        let mut frac = secs[1]
+        while frac.len() < 3 {
+            frac = frac + "0"
+        }
+        match to_i64(strings.substring(frac, 0, 3)) {
+            Some(v) => { ms = v },
+            None => { return None },
+        }
+    }
+    let mo_v = (mo ?? 0)
+    let d_v = (d ?? 0)
+    if mo_v < 1 || mo_v > 12 || d_v < 1 || d_v > 31 {
+        return None
+    }
+    let days = days_from_civil((y ?? 0), mo_v, d_v)
+    Some(((days * 86400 + (h ?? 0) * 3600 + (mi ?? 0) * 60 + (s ?? 0)) * 1000) + ms)
+}
+
+/// Parse the sampler CSV (`--format=csv,noheader,nounits`: timestamp, name, utilization.gpu, memory.used, ...).
+/// Malformed rows are dropped, so a damaged file shows up as missing coverage and never as load.
+pub fn parse_csv(text: string) -> Vec<Sample> {
+    let mut out: Vec<Sample> = Vec::new()
+    for line in strings.split_lines(text) {
+        let row = strings.trim(line)
+        if row == "" {
+            continue
+        }
+        let cols = strings.split(row, ",")
+        if cols.len() < 4 {
+            continue
+        }
+        let t = parse_timestamp(cols[0])
+        let u = to_i64(cols[2])
+        let m = to_i64(cols[3])
+        if t.is_none() || u.is_none() || m.is_none() {
+            continue
+        }
+        out.push(Sample { t_ms: (t ?? 0), name: strings.trim(cols[1]), util: (u ?? 0), mem_mb: (m ?? 0) })
+    }
+    out
+}
+
+/// Judge the load in `[start_ms, end_ms]` against the samples before `start_ms`.
+pub fn check_load(samples: Vec<Sample>, start_ms: i64, end_ms: i64) -> Load {
+    if samples.len() == 0 {
+        return Load::NotCovered("no usable nvidia-smi samples")
+    }
+    let mut base_first: i64 = -1
+    let mut base_last: i64 = -1
+    let mut base_util: i64 = -1
+    let mut base_mem: i64 = -1
+    let mut last_t: i64 = -1
+    let mut name = ""
+    let mut win_util: Vec<i64> = Vec::new()
+    let mut win_mem: i64 = -1
+    for s in samples {
+        if s.t_ms > last_t {
+            last_t = s.t_ms
+        }
+        if s.t_ms < start_ms {
+            if base_first < 0 || s.t_ms < base_first {
+                base_first = s.t_ms
+            }
+            if s.t_ms > base_last {
+                base_last = s.t_ms
+            }
+            if s.util > base_util {
+                base_util = s.util
+            }
+            if s.mem_mb > base_mem {
+                base_mem = s.mem_mb
+            }
+        } else if s.t_ms <= end_ms {
+            win_util.push(s.util)
+            if s.mem_mb > win_mem {
+                win_mem = s.mem_mb
+            }
+            if name == "" {
+                name = s.name
+            }
+        }
+    }
+    if base_first < 0 || base_last - base_first < baseline_min_ms() {
+        return Load::NotCovered("baseline before the window is shorter than 2000 ms")
+    }
+    if last_t < end_ms - end_slack_ms() {
+        return Load::NotCovered("nvidia-smi samples stop before the window ends")
+    }
+    if win_util.len() == 0 {
+        return Load::NotCovered("no nvidia-smi samples inside the window")
+    }
+    let mut above = 0
+    for u in win_util {
+        if u > base_util {
+            above = above + 1
+        }
+    }
+    if above < min_loaded_samples() {
+        return Load::Idle("utilization.gpu stayed at or below the baseline maximum (${base_util}) in all but ${above} samples", name)
+    }
+    if win_mem <= base_mem {
+        return Load::Idle("memory.used never rose above the baseline maximum (${base_mem} MiB)", name)
+    }
+    Load::Loaded(name)
+}

@@ -1,0 +1,48 @@
+use std::json
+
+/// The renderer facts a harness collected.
+@json(allow_unknown)
+pub struct Renderer {
+    pub api: string,
+    pub strings: Vec<string>,
+    pub device_type: string,
+}
+
+/// The measured window, unix milliseconds.
+@json(allow_unknown)
+pub struct Window {
+    pub start_unix_ms: i64,
+    pub end_unix_ms: i64,
+}
+
+/// Frame series for one case.
+@json(allow_unknown)
+pub struct CaseFrames {
+    pub case: string,
+    pub draw_ms: Vec<f64>,
+}
+
+/// Evidence record, schema 1 (`render-evidence.json`).
+@json(allow_unknown)
+pub struct Record {
+    pub schema: i64,
+    pub harness: string,
+    pub require: string,
+    pub renderer: Renderer,
+    pub window: Window,
+    pub frames: Vec<CaseFrames>,
+}
+
+/// Parse a record; schema versions other than 1 are refused.
+pub fn parse(text: string) -> Result<Record, string> {
+    let parsed: Result<Record, string> = json.parse_string(text)
+    match parsed {
+        Ok(rec) => {
+            if rec.schema != 1 {
+                return Err("unsupported evidence schema ${rec.schema}")
+            }
+            Ok(rec)
+        },
+        Err(e) => Err("bad evidence record: ${e}"),
+    }
+}

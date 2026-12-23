@@ -41,6 +41,7 @@ Replaces the old weekly log. Levels:
 | wj-regex | Wrapper | 19 | 16 / 16 |
 | wj-retry | Backoff policy | 30 | 27 / 27 |
 | wj-router | Path matching | 12 | 13 / 13 |
+| wj-render-gate | GPU evidence judge | 24 | 24 / 24 |
 | wj-semver | Subset | 20 | 17 / 17 |
 | wj-sha | Wrapper (SHA-256 hex) | 15 | 11 / 11 |
 | wj-sync | Channels, shared state, pool (generic) | 57 | 50 / 50 |
@@ -80,7 +81,7 @@ Replaces the old weekly log. Levels:
 | wj-gitignore | Subset (.gitignore matching) | 3 | 12 / 12 |
 | wj-json-doc | Order-preserving JSON documents | 24 | 12 / 12 |
 | wj-proc | Wrapper (process, git, CPU timing) | 16 | 16 / n.m. |
-| wj-stats | Descriptive statistics | 8 | 5 / 5 |
+| wj-stats | Descriptive statistics | 8 | 8 / 8 |
 | wj-table | Terminal and markdown tables | 10 | 4 / 4 |
 
 

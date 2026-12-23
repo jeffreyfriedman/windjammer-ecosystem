@@ -1,0 +1,10 @@
+//! Render evidence judge: decides whether a capture run was drawn by a GPU. A harness writes one evidence
+//! record (renderer strings, the measured window, frame times) and a job wrapper samples `nvidia-smi` to a CSV;
+//! `judge` turns the two into one verdict, labels every number with it, and applies frame-time budgets only to a
+//! GPU verdict. Pure logic: no I/O, no capabilities.
+pub mod classify
+pub mod smi
+pub mod frames
+pub mod record
+pub mod verdict
+pub mod report

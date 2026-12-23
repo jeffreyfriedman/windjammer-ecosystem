@@ -1,3 +1,4 @@
+use crate::percentile
 use crate::mean
 use crate::median
 use crate::min
@@ -38,4 +39,45 @@ fn test_sorted_ascending() {
     let s = sorted([3.0, 1.0, 2.0])
     assert_eq(s[0], 1.0)
     assert_eq(s[2], 3.0)
+}
+
+fn series(n: int) -> Vec<f64> {
+    // 1.0 .. n as f64, in descending order so the function must sort.
+    let mut out: Vec<f64> = Vec::new()
+    let mut i = n
+    while i >= 1 {
+        out.push(i as f64)
+        i = i - 1
+    }
+    out
+}
+
+// Nearest rank: p = sorted[ceil(q * n) - 1]. Hand-checked: n = 10 and q = 0.95 gives rank ceil(9.5) = 10.
+fn test_percentile_nearest_rank_ten_samples() {
+    assert_eq(percentile(series(10), 0.5), 5.0)
+    assert_eq(percentile(series(10), 0.9), 9.0)
+    assert_eq(percentile(series(10), 0.95), 10.0)
+    assert_eq(percentile(series(10), 0.99), 10.0)
+    assert_eq(percentile(series(10), 0.1), 1.0)
+    assert_eq(percentile(series(10), 0.11), 2.0)
+}
+
+fn test_percentile_hundred_samples_exact_ranks() {
+    assert_eq(percentile(series(100), 0.5), 50.0)
+    assert_eq(percentile(series(100), 0.95), 95.0)
+    assert_eq(percentile(series(100), 0.99), 99.0)
+    // 0.07 * 100 is 7.000000000000001 in binary floating point: rank 7, not 8.
+    assert_eq(percentile(series(100), 0.07), 7.0)
+    assert_eq(percentile(series(100), 0.29), 29.0)
+}
+
+fn test_percentile_edges() {
+    let none: Vec<f64> = Vec::new()
+    assert_eq(percentile(none, 0.95), 0.0)
+    assert_eq(percentile([4.0], 0.01), 4.0)
+    assert_eq(percentile([4.0], 1.0), 4.0)
+    assert_eq(percentile(series(10), 0.0), 1.0)
+    assert_eq(percentile(series(10), -3.0), 1.0)
+    assert_eq(percentile(series(10), 1.0), 10.0)
+    assert_eq(percentile(series(10), 7.0), 10.0)
 }

@@ -1,0 +1,143 @@
+use std::strings
+
+/// Case-insensitive substrings that mark a software rasterizer. One constant for the whole gate.
+pub fn software_names() -> Vec<string> {
+    ["swiftshader", "llvmpipe", "lavapipe", "softpipe", "microsoft basic render driver", "warp"]
+}
+
+/// Words that mark a hardware vendor or product line in a renderer string.
+pub fn gpu_words() -> Vec<string> {
+    ["nvidia", "geforce", "tesla", "quadro", "rtx", "radeon", "amd", "intel", "apple", "adreno", "mali"]
+}
+
+/// True when the string names a software rasterizer.
+pub fn is_software(text: string) -> bool {
+    let low = strings.to_lower(text)
+    for name in software_names() {
+        if strings.contains(low, name) {
+            return true
+        }
+    }
+    false
+}
+
+/// True when the string names a hardware vendor and no software rasterizer.
+pub fn is_gpu(text: string) -> bool {
+    if is_software(text) {
+        return false
+    }
+    let low = strings.to_lower(text)
+    for word in gpu_words() {
+        if strings.contains(low, word) {
+            return true
+        }
+    }
+    false
+}
+
+/// Lowercase alphanumeric words of `text`, in order.
+pub fn tokens(text: string) -> Vec<string> {
+    let low = strings.to_lower(text)
+    let mut out: Vec<string> = Vec::new()
+    let mut cur = ""
+    for ch in strings.chars(low) {
+        let alnum = (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+        if alnum {
+            cur = cur + ch.to_string()
+        } else if cur != "" {
+            out.push(cur)
+            cur = ""
+        }
+    }
+    if cur != "" {
+        out.push(cur)
+    }
+    out
+}
+
+fn is_vendor_prefix(word: string) -> bool {
+    word == "nvidia" || word == "geforce" || word == "tesla"
+}
+
+/// The `nvidia-smi` card name as words, minus vendor prefixes: `Tesla T4` gives `["t4"]`.
+pub fn card_words(card: string) -> Vec<string> {
+    let mut out: Vec<string> = Vec::new()
+    for word in tokens(card) {
+        if !is_vendor_prefix(word) {
+            out.push(word)
+        }
+    }
+    out
+}
+
+/// True when `card` appears in `text` as consecutive whole words (`t4` does not match inside `t40`).
+pub fn names_card(text: string, card: string) -> bool {
+    let want = card_words(card)
+    if want.len() == 0 {
+        return false
+    }
+    let have = tokens(text)
+    if have.len() < want.len() {
+        return false
+    }
+    let mut start = 0
+    while start + want.len() <= have.len() {
+        let mut all = true
+        let mut k = 0
+        while k < want.len() {
+            if have[start + k] != want[k] {
+                all = false
+                break
+            }
+            k = k + 1
+        }
+        if all {
+            return true
+        }
+        start = start + 1
+    }
+    false
+}
+
+/// Provisional architecture word for a card, used when WebGPU reports only vendor and architecture. Slice S2
+/// replaces this table with what headless Chrome returns on each card (with the job id).
+pub fn architecture_of(card: string) -> string {
+    let words = card_words(card)
+    for word in words {
+        if word == "t4" {
+            return "turing"
+        }
+        if word == "l4" {
+            return "ada"
+        }
+        if word == "a100" {
+            return "ampere"
+        }
+        if word == "blackwell" {
+            return "blackwell"
+        }
+    }
+    ""
+}
+
+/// True when some string names the card `nvidia-smi` reported: by card name, or by vendor plus architecture.
+pub fn binds_to_card(renderer_strings: Vec<string>, card: string) -> bool {
+    let mut vendor = false
+    let mut arch = false
+    let want = architecture_of(card)
+    for text in renderer_strings {
+        if names_card(text, card) {
+            return true
+        }
+        let words = tokens(text)
+        for word in words {
+            if word == "nvidia" {
+                vendor = true
+            }
+            if want != "" && word == want {
+                arch = true
+            }
+        }
+    }
+    vendor && arch
+}

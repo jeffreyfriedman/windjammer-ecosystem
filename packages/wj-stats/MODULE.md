@@ -1,7 +1,7 @@
 # wj-stats
 
 ## Purpose
-Mean, median, extremes and standard deviations of benchmark-sized sample sets.
+Mean, median, nearest-rank percentiles, extremes and standard deviations of benchmark-sized sample sets.
 
 ## Inputs / outputs
 - In: `Vec<f64>` samples.

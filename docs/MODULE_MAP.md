@@ -51,6 +51,7 @@
 | wj-regex | Regex wrapper | std |
 | wj-retry | Backoff and retry policy | std |
 | wj-router | Route matching | std |
+| wj-render-gate | GPU evidence judge: software/GPU verdict from renderer strings and sampler CSV, frame-time budgets | wj-stats |
 | wj-semver | Version parse and compare | std |
 | wj-sha | SHA-256 hex | std |
 | wj-smtp | MIME messages and SMTP planning | std |
@@ -70,7 +71,7 @@
 | wj-fuzzy | Edit distance, did-you-mean hints, subsequence picker scoring | std |
 | wj-money | Currency-tagged minor units: checked arithmetic, basis points, exact allocation | std |
 | wj-static-server | Confined read-only static file handler, CSP presets, loopback serve | std |
-| wj-stats | Mean, median, standard deviation | std |
+| wj-stats | Mean, median, nearest-rank percentile, standard deviation | std |
 | wj-sync | Channels, shared state, pools | std |
 | wj-table | Markdown and plain tables, fixed-point numbers | std |
 | wj-template | Placeholder rendering | std |

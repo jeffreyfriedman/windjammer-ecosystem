@@ -294,6 +294,21 @@ fn test_budget_is_not_judged_on_software() {
     assert(!strict.passed)
 }
 
+fn test_gpu_record_with_no_frame_cases_fails() {
+    let mut rec = record("gpu", t4(), "discrete", 660)
+    rec.frames = Vec::new()
+    let r = judge(rec, loaded_csv(), no_budgets(), "")
+    assert(!r.passed)
+    assert_eq(r.reason, "no frame cases")
+}
+
+fn test_budget_for_a_missing_case_fails_and_names_it() {
+    let b = [Budget { case: "no-such-case", q: 0.95, max_ms: 16.7 }]
+    let r = judge(record("gpu", t4(), "discrete", 660), loaded_csv(), b, "")
+    assert(!r.passed)
+    assert(r.reason.contains("no-such-case"))
+}
+
 // ---- JSON record ----
 
 fn test_record_parses_from_json() {

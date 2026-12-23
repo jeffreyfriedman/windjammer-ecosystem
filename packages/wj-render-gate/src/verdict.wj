@@ -181,6 +181,22 @@ pub fn judge(rec: Record, smi_csv: string, budgets: Vec<Budget>, expected_api: s
             Verdict::Gpu(_) => {},
             _ => { passed = false },
         }
+        if rec.frames.len() == 0 {
+            passed = false
+            why = "no frame cases"
+        }
+    }
+    for b in budgets.clone() {
+        let mut found = false
+        for c in rec.frames.clone() {
+            if c.case == b.case {
+                found = true
+            }
+        }
+        if !found {
+            passed = false
+            why = "budget names a case the record lacks: ${b.case}"
+        }
     }
     if expected_api != "" && rec.renderer.api != expected_api {
         passed = false

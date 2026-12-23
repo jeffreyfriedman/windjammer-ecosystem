@@ -5,9 +5,9 @@ One judge for "did a GPU draw this?". A capture harness writes an evidence recor
 | Verdict | Meaning | `require = "gpu"` | `require = "any"` |
 |---|---|---|---|
 | `gpu` | renderer strings name the GPU `nvidia-smi` reports, and it shows load in the window | pass | pass |
-| `software` | a string names SwiftShader, llvmpipe, lavapipe, softpipe, WARP or the Basic Render Driver, or `device_type` is `cpu` | fail | pass, labelled `software_rendered` |
-| `gpu-idle` | strings name the GPU, but it was not busy during the window | fail | pass, labelled `unverified` |
-| `unknown` | empty or unrecognized strings, no CSV, or a CSV that does not cover the window | fail | pass, labelled `unverified` |
+| `software` | a string names SwiftShader, llvmpipe, lavapipe, softpipe, WARP or the Basic Render Driver, or `device_type` is `cpu` | fail | pass, labeled `software_rendered` |
+| `gpu-idle` | strings name the GPU, but it was not busy during the window | fail | pass, labeled `unverified` |
+| `unknown` | empty or unrecognized strings, no CSV, or a CSV that does not cover the window | fail | pass, labeled `unverified` |
 
 Frame times use the first 60 frames as warm-up and need at least 600 measured frames. Percentiles are nearest rank (`wj_stats::percentile`). A budget such as `p95 <= 16.7 ms` is judged only on a `gpu` verdict; otherwise the line reads `not judged: <verdict>`.
 

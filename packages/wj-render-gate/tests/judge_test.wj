@@ -143,7 +143,7 @@ fn test_csv_drops_malformed_rows() {
 
 // ---- verdict table: every row, under both require values ----
 
-fn test_software_fails_gpu_and_is_labelled_under_any() {
+fn test_software_fails_gpu_and_is_labeled_under_any() {
     let strict = run(record("gpu", swiftshader(), "unknown", 660), loaded_csv())
     assert_eq(strict.verdict, "software")
     assert(!strict.passed)

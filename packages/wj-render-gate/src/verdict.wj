@@ -151,7 +151,7 @@ fn judge_case(frames: Vec<f64>, case: string, field: string, v: Verdict, budgets
 }
 
 /// Judge a record. `require` comes from the record: `gpu` fails everything but a `gpu` verdict; `any` passes with
-/// every number labelled by its verdict. `expected_api` (empty for none) must equal `renderer.api`, so a WebGPU case
+/// every number labeled by its verdict. `expected_api` (empty for none) must equal `renderer.api`, so a WebGPU case
 /// that silently ran on WebGL2 fails as `api mismatch`.
 pub fn judge(rec: Record, smi_csv: string, budgets: Vec<Budget>, expected_api: string) -> Report {
     let require = rec.require

@@ -119,18 +119,21 @@ fn myers(a: Vec<string>, b: Vec<string>) -> Vec<Edit> {
         trace.push(snap)
         let mut k = 0 - d
         while k <= d && found < 0 {
+            let lo: int = k - 1 + off
+            let hi: int = k + 1 + off
             let mut x = 0
-            if k == 0 - d || (k != d && v[k - 1 + off] < v[k + 1 + off]) {
-                x = v[k + 1 + off]
+            if k == 0 - d || (k != d && v[lo] < v[hi]) {
+                x = v[hi]
             } else {
-                x = v[k - 1 + off] + 1
+                x = v[lo] + 1
             }
             let mut y = x - k
             while x < n && y < m && a[x] == b[y] {
                 x = x + 1
                 y = y + 1
             }
-            v[k + off] = x
+            let mid: int = k + off
+            v[mid] = x
             if x >= n && y >= m {
                 found = d
             }
@@ -145,16 +148,20 @@ fn myers(a: Vec<string>, b: Vec<string>) -> Vec<Edit> {
     while dd >= 0 {
         let pv = trace[dd]
         let k = x - y
+        let lo: int = k - 1 + off
+        let hi: int = k + 1 + off
         let mut prev_k = 0
-        if k == 0 - dd || (k != dd && pv[k - 1 + off] < pv[k + 1 + off]) {
+        if k == 0 - dd || (k != dd && pv[lo] < pv[hi]) {
             prev_k = k + 1
         } else {
             prev_k = k - 1
         }
-        let prev_x = pv[prev_k + off]
+        let prev_idx: int = prev_k + off
+        let prev_x = pv[prev_idx]
         let prev_y = prev_x - prev_k
         while x > prev_x && y > prev_y {
-            rev.push(Edit { op: Op::Keep, line: a[x - 1] })
+            let keep_at: int = x - 1
+            rev.push(Edit { op: Op::Keep, line: a[keep_at] })
             x = x - 1
             y = y - 1
         }

@@ -314,13 +314,14 @@ fn test_parse_rejects_empty_and_invalid_tags() {
 
 @test
 fn test_parse_accepts_valid_edge_forms() {
-    let ok = [("0.0.0", "0.0.0"), ("1.2.3-0", "1.2.3-0"), ("1.2.3-alpha-1", "1.2.3-alpha-1"), ("1.2.3-x.01a", "1.2.3-x.01a"), ("1.2.3+001", "1.2.3+001"), ("1.2.3-rc.1+build-5.7", "1.2.3-rc.1+build-5.7")]
-    for pair in ok {
-        let input: string = pair.0
-        let want: string = pair.1
+    let inputs: Vec<string> = ["0.0.0", "1.2.3-0", "1.2.3-alpha-1", "1.2.3-x.01a", "1.2.3+001", "1.2.3-rc.1+build-5.7"]
+    let mut i = 0
+    while i < inputs.len() {
+        let input: string = inputs[i].clone()
         match parse(input.clone()) {
-            Ok(v) => assert_eq(format_version(v), want),
+            Ok(v) => assert_eq(format_version(v), input),
             Err(e) => assert(false, "${input}: ${e}"),
         }
+        i = i + 1
     }
 }

@@ -94,6 +94,9 @@ pub fn decode_bmp(bytes: Vec<u8>) -> Result<Image, string> {
     let stored_height = i32_at(bytes, 22)
     let top_down = stored_height < 0
     let height = if top_down { -stored_height } else { stored_height }
+    if u16_at(bytes, 26) != 1 {
+        return Err("unsupported plane count")
+    }
     if u16_at(bytes, 28) != 24 {
         return Err("unsupported bit depth")
     }

@@ -46,6 +46,18 @@ fn headers(
     compression: int,
     offset: int,
 ) -> Vec<u8> {
+    headers_with_planes(header_size, width, height, 1, bpp, compression, offset)
+}
+
+fn headers_with_planes(
+    header_size: int,
+    width: int,
+    height: int,
+    planes: int,
+    bpp: int,
+    compression: int,
+    offset: int,
+) -> Vec<u8> {
     let mut b: Vec<u8> = [66 as u8, 77 as u8]
     b = le32(b, 0)
     b = le32(b, 0)
@@ -53,7 +65,7 @@ fn headers(
     b = le32(b, header_size)
     b = le32(b, width)
     b = le32(b, height)
-    b = le16(b, 1)
+    b = le16(b, planes)
     b = le16(b, bpp)
     b = le32(b, compression)
     zeros(b, header_size - 20)
@@ -180,6 +192,18 @@ fn test_refuses_zero_height() {
 fn test_refuses_bit_depths_other_than_24() {
     assert_eq(error_of(decode_bmp(headers(40, 1, 1, 8, 0, 54))), "unsupported bit depth")
     assert_eq(error_of(decode_bmp(headers(40, 1, 1, 32, 0, 54))), "unsupported bit depth")
+}
+
+@test
+fn test_refuses_a_plane_count_other_than_1() {
+    assert_eq(
+        error_of(decode_bmp(zeros(headers_with_planes(40, 1, 1, 0, 24, 0, 54), 4))),
+        "unsupported plane count",
+    )
+    assert_eq(
+        error_of(decode_bmp(zeros(headers_with_planes(40, 1, 1, 2, 24, 0, 54), 4))),
+        "unsupported plane count",
+    )
 }
 
 @test

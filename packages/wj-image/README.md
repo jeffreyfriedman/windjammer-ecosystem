@@ -30,6 +30,7 @@ pub fn encode_bmp24(img: Image) -> Result<Vec<u8>, string>
 | `truncated BMP info header` | the info header extends past the end of the input |
 | `unsupported BMP header size` | info header shorter than 40 bytes |
 | `zero width`, `negative width`, `zero height`, `negative height` | unusable dimensions (a BMP may store a negative height, meaning top-down) |
+| `unsupported plane count` | the planes field is not 1 |
 | `unsupported bit depth` | not 24 bits per pixel |
 | `unsupported compression` | not `BI_RGB` |
 | `image dimension too large` | width or height above `MAX_DIMENSION` |

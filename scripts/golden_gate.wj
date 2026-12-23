@@ -161,7 +161,7 @@ fn run_program(wj: string, mode: string, name: string) -> string {
     let flag = if mode == "interp" { "--interpret --allow fs.read --allow fs.write --allow env.read --allow process --allow console" } else { "--compiled" }
     let wrap = if mode == "compiled" && slot.len() > 0 { "${slot} " } else { "" }
     let line = "${wrap}${sh_quote(wj)} run ${flag} ${sh_quote("golden/${name}.wj")}"
-    match process.run_with_output("sh", ["-c", line]) {
+    match process.run_with_args("sh", ["-c", line]) {
         Ok(o) => {
             if o.status != 0 {
                 return "FAILED (exit ${o.status}): ${error_lines(o.stderr)}"

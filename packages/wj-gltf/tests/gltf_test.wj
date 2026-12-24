@@ -1,0 +1,252 @@
+use crate::parse_glb
+use crate::scene_bounds
+use crate::node_bounds
+use crate::node_by_name
+use crate::world_position
+use crate::extras_str
+use crate::GlbScene
+use std::strings
+
+// ---- test-only GLB writer -------------------------------------------------
+
+fn le32(out: Vec<u8>, v: int) -> Vec<u8> {
+    let mut o = out
+    o.push((v & 255) as u8)
+    o.push(((v >> 8) & 255) as u8)
+    o.push(((v >> 16) & 255) as u8)
+    o.push(((v >> 24) & 255) as u8)
+    o
+}
+
+fn push_chunk(out: Vec<u8>, kind: int, body: Vec<u8>) -> Vec<u8> {
+    let mut o = le32(le32(out, body.len() as int), kind)
+    for b in body {
+        o.push(b)
+    }
+    o
+}
+
+fn json_chunk_body(text: string) -> Vec<u8> {
+    let mut body: Vec<u8> = []
+    for c in text.bytes() {
+        body.push(c)
+    }
+    while body.len() % 4 != 0 {
+        body.push(32 as u8)
+    }
+    body
+}
+
+// header + padded JSON chunk + optional 4-byte BIN chunk
+fn glb_with(magic: int, version: int, text: string, with_bin: bool) -> Vec<u8> {
+    let mut chunks: Vec<u8> = push_chunk([], 1313821514, json_chunk_body(text))
+    if with_bin {
+        chunks = push_chunk(chunks, 5130562, [1 as u8, 2 as u8, 3 as u8, 4 as u8])
+    }
+    let total = 12 + chunks.len() as int
+    let mut out = le32(le32(le32([], magic), version), total)
+    for b in chunks {
+        out.push(b)
+    }
+    out
+}
+
+fn glb(text: string) -> Vec<u8> {
+    glb_with(1179937895, 2, text, true)
+}
+
+// One mesh: a box from (-1,-2,-3) to (1,2,3).
+fn box_doc(nodes: string, extra_top: string) -> string {
+    "{\"asset\":{\"version\":\"2.0\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}]," +
+    "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]," +
+    "\"accessors\":[{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\",\"min\":[-1,-2,-3],\"max\":[1,2,3]}]," +
+    "\"nodes\":" + nodes + extra_top + "}"
+}
+
+fn near(a: float, b: float) -> bool {
+    let d = a - b
+    d < 0.0001 && d > -0.0001
+}
+
+// ---- happy path ------------------------------------------------------------
+
+fn test_nested_hierarchy_names_extras_children_mesh() {
+    let nodes = "[{\"name\":\"root\",\"children\":[1,2],\"extras\":{\"kind\":\"group\"}}," +
+        "{\"name\":\"left\",\"mesh\":0,\"translation\":[1,0,0]}," +
+        "{\"name\":\"right\",\"children\":[3],\"translation\":[0,5,0]}," +
+        "{\"name\":\"leaf\",\"mesh\":0,\"translation\":[0,0,2]}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    assert_eq(scene.nodes.len(), 4)
+    assert_eq(scene.roots.len(), 1)
+    assert_eq(scene.roots[0], 0)
+    assert_eq(scene.nodes[0].name, "root")
+    assert_eq(scene.nodes[0].children.len(), 2)
+    assert_eq(scene.nodes[0].mesh, -1)
+    assert_eq(scene.nodes[0].parent, -1)
+    assert_eq(extras_str(scene.nodes[0], "kind").unwrap(), "group")
+    assert_eq(scene.nodes[1].mesh, 0)
+    assert_eq(scene.nodes[1].parent, 0)
+    assert_eq(scene.nodes[3].parent, 2)
+    assert_eq(scene.nodes[3].name, "leaf")
+    let p = world_position(scene.nodes[3])
+    assert(near(p[0], 0.0))
+    assert(near(p[1], 5.0))
+    assert(near(p[2], 2.0))
+}
+
+fn test_glb_without_bin_chunk_parses() {
+    let nodes = "[{\"name\":\"only\",\"mesh\":0}]"
+    let bytes = glb_with(1179937895, 2, box_doc(nodes, ""), false)
+    let scene = parse_glb(bytes).unwrap()
+    assert_eq(scene.nodes.len(), 1)
+}
+
+// ---- transforms ---------------------------------------------------------------
+
+fn test_trs_composition_matches_hand_computed_world() {
+    // child local: T(1,2,3) R(none) S(2,2,2); parent: T(10,0,0) S(3,3,3).
+    // world = P * C: scale 6, translation = (10,0,0) + 3*(1,2,3) = (13,6,9)
+    let nodes = "[{\"name\":\"p\",\"children\":[1],\"translation\":[10,0,0],\"scale\":[3,3,3]}," +
+        "{\"name\":\"c\",\"translation\":[1,2,3],\"scale\":[2,2,2]}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    let w = scene.nodes[1].world
+    assert(near(w[0], 6.0))
+    assert(near(w[5], 6.0))
+    assert(near(w[10], 6.0))
+    assert(near(w[12], 13.0))
+    assert(near(w[13], 6.0))
+    assert(near(w[14], 9.0))
+}
+
+fn test_matrix_form_node_is_column_major() {
+    // identity rotation, translation (4,5,6) in the last column
+    let nodes = "[{\"name\":\"m\",\"mesh\":0,\"matrix\":[1,0,0,0, 0,1,0,0, 0,0,1,0, 4,5,6,1]}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    let p = world_position(scene.nodes[0])
+    assert(near(p[0], 4.0))
+    assert(near(p[1], 5.0))
+    assert(near(p[2], 6.0))
+    let b = node_bounds(scene, 0).unwrap()
+    assert(near(b.min[0], 3.0))
+    assert(near(b.max[2], 9.0))
+}
+
+fn test_rotated_parent_moves_child_bounds() {
+    // Parent turns 90 degrees about z: quaternion (0,0,sin45,cos45). The child's box
+    // (x -1..1, y -2..2) must come out with x and y extents swapped (x -2..2, y -1..1).
+    let nodes = "[{\"name\":\"p\",\"children\":[1],\"rotation\":[0,0,0.7071067811865476,0.7071067811865476]}," +
+        "{\"name\":\"c\",\"mesh\":0}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    let b = node_bounds(scene, 1).unwrap()
+    assert(near(b.min[0], -2.0))
+    assert(near(b.max[0], 2.0))
+    assert(near(b.min[1], -1.0))
+    assert(near(b.max[1], 1.0))
+    assert(near(b.min[2], -3.0))
+    assert(near(b.max[2], 3.0))
+}
+
+fn test_parent_applied_before_child_local() {
+    // parent translates by (10,0,0); child scales by 2. World bounds x: 10 +/- 2.
+    // Wrong order (child * parent) would give x 20 +/- 2.
+    let nodes = "[{\"name\":\"p\",\"children\":[1],\"translation\":[10,0,0]}," +
+        "{\"name\":\"c\",\"mesh\":0,\"scale\":[2,2,2]}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    let b = node_bounds(scene, 1).unwrap()
+    assert(near(b.min[0], 8.0))
+    assert(near(b.max[0], 12.0))
+}
+
+fn test_scene_bounds_is_union_of_mesh_nodes() {
+    let nodes = "[{\"name\":\"a\",\"mesh\":0,\"children\":[1]}," +
+        "{\"name\":\"b\",\"mesh\":0,\"translation\":[10,0,0]}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    let b = scene_bounds(scene).unwrap()
+    assert(near(b.min[0], -1.0))
+    assert(near(b.max[0], 11.0))
+    assert(near(b.min[1], -2.0))
+    assert(near(b.max[2], 3.0))
+}
+
+fn test_scene_bounds_without_mesh_is_error() {
+    let scene = parse_glb(glb(box_doc("[{\"name\":\"empty\"}]", ""))).unwrap()
+    assert_contains(scene_bounds(scene).unwrap_err(), "no mesh")
+}
+
+// ---- lookup ---------------------------------------------------------------------
+
+fn test_node_by_name_hit_and_miss() {
+    let nodes = "[{\"name\":\"a\"},{\"name\":\"b\"}]"
+    let scene = parse_glb(glb(box_doc(nodes, ""))).unwrap()
+    assert_eq(node_by_name(scene, "b").unwrap(), 1)
+    assert(node_by_name(scene, "nope").is_none())
+}
+
+// ---- must fail ----------------------------------------------------------------------
+
+fn test_bad_magic_fails() {
+    let bytes = glb_with(1179937896, 2, box_doc("[{\"name\":\"a\"}]", ""), true)
+    assert_contains(err_text(parse_glb(bytes)), "bad magic")
+}
+
+fn test_wrong_version_fails() {
+    let bytes = glb_with(1179937895, 1, box_doc("[{\"name\":\"a\"}]", ""), true)
+    assert_contains(err_text(parse_glb(bytes)), "unsupported version")
+}
+
+fn test_length_mismatch_fails() {
+    let mut bytes = glb(box_doc("[{\"name\":\"a\"}]", ""))
+    bytes.push(0 as u8)
+    assert_contains(err_text(parse_glb(bytes)), "length")
+}
+
+fn test_truncated_chunk_fails() {
+    // Claim a JSON chunk longer than the file while keeping the header length honest.
+    let mut out: Vec<u8> = []
+    out = le32(le32(le32(out, 1179937895), 2), 24)
+    out = le32(le32(out, 400), 1313821514)
+    out = le32(out, 0)
+    assert_eq(out.len(), 24)
+    assert_contains(err_text(parse_glb(out)), "truncated chunk")
+}
+
+fn test_missing_json_chunk_fails() {
+    let mut chunks: Vec<u8> = push_chunk([], 5130562, [1 as u8, 2 as u8, 3 as u8, 4 as u8])
+    let mut out = le32(le32(le32([], 1179937895), 2), 12 + chunks.len() as int)
+    for b in chunks {
+        out.push(b)
+    }
+    assert_contains(err_text(parse_glb(out)), "no JSON chunk")
+}
+
+fn test_invalid_json_fails() {
+    assert_contains(err_text(parse_glb(glb("{not json"))), "invalid JSON")
+}
+
+fn test_missing_position_min_max_is_error_not_zero_bounds() {
+    let doc = "{\"scenes\":[{\"nodes\":[0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]," +
+        "\"accessors\":[{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\"}],\"nodes\":[{\"mesh\":0}]}"
+    assert_contains(err_text(parse_glb(glb(doc))), "min/max")
+}
+
+fn test_child_index_out_of_range_fails() {
+    let nodes = "[{\"name\":\"a\",\"children\":[7]}]"
+    assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "out of range")
+}
+
+fn test_cycle_fails() {
+    let nodes = "[{\"name\":\"a\"},{\"name\":\"b\",\"children\":[2]},{\"name\":\"c\",\"children\":[1]}]"
+    assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "cycle")
+}
+
+fn test_two_parents_fails() {
+    let nodes = "[{\"name\":\"a\",\"children\":[1,2]},{\"name\":\"b\",\"children\":[2]},{\"name\":\"c\"}]"
+    assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "more than one parent")
+}
+
+fn err_text(r: Result<GlbScene, string>) -> string {
+    match r {
+        Ok(_) => "UNEXPECTED OK",
+        Err(e) => e,
+    }
+}

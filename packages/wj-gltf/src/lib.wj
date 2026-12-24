@@ -1,0 +1,627 @@
+use std::fs
+use std::json
+use std::math
+use std::strings
+
+/// Axis-aligned box. `min` and `max` each hold exactly three floats (x, y, z).
+pub struct Bounds {
+    pub min: Vec<float>,
+    pub max: Vec<float>,
+}
+
+/// One glTF node.
+///
+/// `extras` is the node's `extras` object as compact JSON text ("" when the node has none): a
+/// string keeps `GlbNode` a plain value type; read single keys with `extras_str`.
+/// `local` and `world` are 4x4 column-major matrices (16 floats). `parent` and `mesh` are -1 when absent.
+pub struct GlbNode {
+    pub index: int,
+    pub name: string,
+    pub extras: string,
+    pub local: Vec<float>,
+    pub world: Vec<float>,
+    pub children: Vec<int>,
+    pub parent: int,
+    pub mesh: int,
+}
+
+/// A parsed GLB: nodes in file order, root node indices of the default scene, and the local-space
+/// POSITION bounds of every mesh (indexed by mesh index). The BIN chunk is not decoded.
+pub struct GlbScene {
+    pub nodes: Vec<GlbNode>,
+    pub roots: Vec<int>,
+    pub mesh_bounds: Vec<Bounds>,
+}
+
+// ---------------------------------------------------------------- matrices
+
+/// 4x4 identity, column-major.
+pub fn mat_identity() -> Vec<float> {
+    [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]
+}
+
+/// `a * b` for column-major 4x4 matrices (apply `b` first, then `a`).
+pub fn mat_mul(a: Vec<float>, b: Vec<float>) -> Vec<float> {
+    let mut out: Vec<float> = []
+    let mut c = 0
+    while c < 4 {
+        let mut r = 0
+        while r < 4 {
+            let mut sum = 0.0
+            let mut k = 0
+            while k < 4 {
+                sum = sum + a[k * 4 + r] * b[c * 4 + k]
+                k = k + 1
+            }
+            out.push(sum)
+            r = r + 1
+        }
+        c = c + 1
+    }
+    out
+}
+
+/// Transform a point by a column-major 4x4 matrix (affine: w is taken as 1).
+pub fn transform_point(m: Vec<float>, x: float, y: float, z: float) -> Vec<float> {
+    [
+        m[0] * x + m[4] * y + m[8] * z + m[12],
+        m[1] * x + m[5] * y + m[9] * z + m[13],
+        m[2] * x + m[6] * y + m[10] * z + m[14],
+    ]
+}
+
+/// Compose translation x rotation (quaternion x, y, z, w) x scale into one matrix.
+pub fn trs_matrix(t: Vec<float>, q: Vec<float>, s: Vec<float>) -> Vec<float> {
+    let len = math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3])
+    let x = q[0] / len
+    let y = q[1] / len
+    let z = q[2] / len
+    let w = q[3] / len
+    [
+        (1.0 - 2.0 * (y * y + z * z)) * s[0],
+        (2.0 * (x * y + z * w)) * s[0],
+        (2.0 * (x * z - y * w)) * s[0],
+        0.0,
+        (2.0 * (x * y - z * w)) * s[1],
+        (1.0 - 2.0 * (x * x + z * z)) * s[1],
+        (2.0 * (y * z + x * w)) * s[1],
+        0.0,
+        (2.0 * (x * z + y * w)) * s[2],
+        (2.0 * (y * z - x * w)) * s[2],
+        (1.0 - 2.0 * (x * x + y * y)) * s[2],
+        0.0,
+        t[0],
+        t[1],
+        t[2],
+        1.0,
+    ]
+}
+
+
+// ---------------------------------------------------------------- bytes
+
+fn u32_at(bytes: Vec<u8>, at: int) -> int {
+    (bytes[at] as int) | ((bytes[at + 1] as int) << 8) | ((bytes[at + 2] as int) << 16) | ((bytes[at + 3] as int) << 24)
+}
+
+fn decode_utf8(bytes: Vec<u8>, start: int, end: int) -> Result<string, string> {
+    let mut chars: Vec<char> = []
+    let mut i = start
+    while i < end {
+        let b0 = bytes[i] as int
+        let mut cp = b0
+        let mut extra = 0
+        if b0 >= 240 {
+            cp = b0 & 7
+            extra = 3
+        } else if b0 >= 224 {
+            cp = b0 & 15
+            extra = 2
+        } else if b0 >= 192 {
+            cp = b0 & 31
+            extra = 1
+        } else if b0 >= 128 {
+            return Err("glb: JSON chunk is not valid UTF-8")
+        }
+        if extra > 0 && i + extra >= end {
+            return Err("glb: JSON chunk is not valid UTF-8")
+        }
+        let mut k = 1
+        while k <= extra {
+            let bn = bytes[i + k] as int
+            if bn < 128 || bn > 191 {
+                return Err("glb: JSON chunk is not valid UTF-8")
+            }
+            cp = (cp << 6) | (bn & 63)
+            k = k + 1
+        }
+        chars.push(cp as char)
+        i = i + extra + 1
+    }
+    Ok(strings.from_chars(chars))
+}
+
+// ---------------------------------------------------------------- json helpers
+
+fn read_floats(obj: json.Value, key: string) -> Result<Vec<float>, string> {
+    let mut out: Vec<float> = []
+    match json.get(obj, key) {
+        None => Ok(out),
+        Some(arr) => {
+            let n = json.len(arr) as int
+            let mut i = 0
+            while i < n {
+                match json.get_index(arr, i as usize) {
+                    Some(item) => {
+                        match json.as_f64(item) {
+                            Some(f) => out.push(f),
+                            None => return Err("glb: ${key} holds a non-number"),
+                        }
+                    },
+                    None => return Err("glb: ${key} is unreadable"),
+                }
+                i = i + 1
+            }
+            Ok(out)
+        },
+    }
+}
+
+fn read_int_or(obj: json.Value, key: string, default: int) -> Result<int, string> {
+    match json.get(obj, key) {
+        None => Ok(default),
+        Some(v) => {
+            match json.as_i64(v) {
+                Some(n) => Ok(n as int),
+                None => Err("glb: ${key} is not an integer"),
+            }
+        },
+    }
+}
+
+fn read_int_list(obj: json.Value, key: string) -> Result<Vec<int>, string> {
+    let mut out: Vec<int> = []
+    match json.get(obj, key) {
+        None => Ok(out),
+        Some(arr) => {
+            let n = json.len(arr) as int
+            let mut i = 0
+            while i < n {
+                match json.get_index(arr, i as usize) {
+                    Some(item) => {
+                        match json.as_i64(item) {
+                            Some(v) => out.push(v as int),
+                            None => return Err("glb: ${key} holds a non-integer"),
+                        }
+                    },
+                    None => return Err("glb: ${key} is unreadable"),
+                }
+                i = i + 1
+            }
+            Ok(out)
+        },
+    }
+}
+
+fn array_len(obj: json.Value, key: string) -> int {
+    match json.get(obj, key) {
+        Some(arr) => json.len(arr) as int,
+        None => 0,
+    }
+}
+
+fn array_item(obj: json.Value, key: string, index: int) -> Option<json.Value> {
+    match json.get(obj, key) {
+        Some(arr) => json.get_index(arr, index as usize),
+        None => None,
+    }
+}
+
+// ---------------------------------------------------------------- nodes
+
+fn local_matrix(node: json.Value) -> Result<Vec<float>, string> {
+    let m = read_floats(node, "matrix")?
+    if m.len() > 0 {
+        if m.len() != 16 {
+            return Err("glb: node matrix must have 16 numbers")
+        }
+        return Ok(m)
+    }
+    let mut t = read_floats(node, "translation")?
+    if t.len() == 0 {
+        t = [0.0, 0.0, 0.0]
+    }
+    let mut q = read_floats(node, "rotation")?
+    if q.len() == 0 {
+        q = [0.0, 0.0, 0.0, 1.0]
+    }
+    let mut s = read_floats(node, "scale")?
+    if s.len() == 0 {
+        s = [1.0, 1.0, 1.0]
+    }
+    if t.len() != 3 || q.len() != 4 || s.len() != 3 {
+        return Err("glb: node translation/rotation/scale have the wrong length")
+    }
+    Ok(trs_matrix(t, q, s))
+}
+
+fn read_node(node: json.Value, index: int, mesh_count: int) -> Result<GlbNode, string> {
+    let mut name = ""
+    match json.get(node, "name") {
+        Some(v) => {
+            match json.as_str(v) {
+                Some(s) => {
+                    name = s
+                },
+                None => {},
+            }
+        },
+        None => {},
+    }
+    let mut extras = ""
+    match json.get(node, "extras") {
+        Some(v) => {
+            match json.stringify(v) {
+                Ok(s) => {
+                    extras = s
+                },
+                Err(e) => return Err("glb: node ${index} extras: ${e}"),
+            }
+        },
+        None => {},
+    }
+    let mesh = read_int_or(node, "mesh", -1)?
+    if mesh < -1 || mesh >= mesh_count {
+        return Err("glb: node ${index} mesh index ${mesh} is out of range")
+    }
+    let local = local_matrix(node)?
+    let children = read_int_list(node, "children")?
+    Ok(GlbNode {
+        index: index,
+        name: name,
+        extras: extras,
+        local: local,
+        world: mat_identity(),
+        children: children,
+        parent: -1,
+        mesh: mesh,
+    })
+}
+
+// ---------------------------------------------------------------- meshes
+
+fn accessor_box(doc: json.Value, accessor: int) -> Result<Bounds, string> {
+    let acc = match array_item(doc, "accessors", accessor) {
+        Some(a) => a,
+        None => return Err("glb: accessor ${accessor} does not exist"),
+    }
+    let lo = read_floats(acc, "min")?
+    let hi = read_floats(acc, "max")?
+    if lo.len() < 3 || hi.len() < 3 {
+        return Err("glb: POSITION accessor ${accessor} has no min/max")
+    }
+    Ok(Bounds { min: [lo[0], lo[1], lo[2]], max: [hi[0], hi[1], hi[2]] })
+}
+
+fn union_into(acc: Vec<Bounds>, b: Bounds) -> Vec<Bounds> {
+    if acc.len() == 0 {
+        return [b]
+    }
+    let a = acc[0]
+    [Bounds {
+        min: [fmin(a.min[0], b.min[0]), fmin(a.min[1], b.min[1]), fmin(a.min[2], b.min[2])],
+        max: [fmax(a.max[0], b.max[0]), fmax(a.max[1], b.max[1]), fmax(a.max[2], b.max[2])],
+    }]
+}
+
+fn fmin(a: float, b: float) -> float {
+    if a < b { a } else { b }
+}
+
+fn fmax(a: float, b: float) -> float {
+    if a > b { a } else { b }
+}
+
+fn mesh_box(doc: json.Value, mesh: json.Value, mesh_index: int) -> Result<Bounds, string> {
+    let mut acc: Vec<Bounds> = []
+    let count = array_len(mesh, "primitives")
+    let mut p = 0
+    while p < count {
+        let prim = match array_item(mesh, "primitives", p) {
+            Some(x) => x,
+            None => return Err("glb: mesh ${mesh_index} primitive ${p} is unreadable"),
+        }
+        let attrs = match json.get(prim, "attributes") {
+            Some(a) => a,
+            None => return Err("glb: mesh ${mesh_index} primitive ${p} has no attributes"),
+        }
+        let pos = read_int_or(attrs, "POSITION", -1)?
+        if pos < 0 {
+            return Err("glb: mesh ${mesh_index} primitive ${p} has no POSITION")
+        }
+        let b = accessor_box(doc, pos)?
+        acc = union_into(acc, b)
+        p = p + 1
+    }
+    if acc.len() == 0 {
+        return Err("glb: mesh ${mesh_index} has no primitives")
+    }
+    Ok(acc[0])
+}
+
+// ---------------------------------------------------------------- chunks
+
+/// Parse a GLB held in memory. Only the JSON chunk is decoded; BIN is skipped.
+pub fn parse_glb(bytes: Vec<u8>) -> Result<GlbScene, string> {
+    let total = bytes.len() as int
+    if total < 12 {
+        return Err("glb: shorter than the 12-byte header")
+    }
+    if u32_at(bytes, 0) != 1179937895 {
+        return Err("glb: bad magic")
+    }
+    if u32_at(bytes, 4) != 2 {
+        return Err("glb: unsupported version")
+    }
+    if u32_at(bytes, 8) != total {
+        return Err("glb: header length does not match the byte count")
+    }
+    let mut json_text = ""
+    let mut have_json = false
+    let mut at = 12
+    while at < total {
+        if at + 8 > total {
+            return Err("glb: truncated chunk header")
+        }
+        let len = u32_at(bytes, at)
+        let kind = u32_at(bytes, at + 4)
+        let body = at + 8
+        if body + len > total {
+            return Err("glb: truncated chunk")
+        }
+        if kind == 1313821514 && !have_json {
+            json_text = decode_utf8(bytes, body, body + len)?
+            have_json = true
+        }
+        at = body + len
+    }
+    if !have_json {
+        return Err("glb: no JSON chunk")
+    }
+    parse_document(json_text)
+}
+
+/// Read and parse a `.glb` file.
+pub fn load_glb(path: string) -> Result<GlbScene, string> {
+    match fs.read(path) {
+        Ok(bytes) => parse_glb(bytes),
+        Err(e) => Err("glb: cannot read ${path}: ${e}"),
+    }
+}
+
+// ---------------------------------------------------------------- document
+
+fn parse_document(text: string) -> Result<GlbScene, string> {
+    let doc = match json.parse(text) {
+        Ok(v) => v,
+        Err(e) => return Err("glb: invalid JSON: ${e}"),
+    }
+    let mesh_count = array_len(doc, "meshes")
+    let mut mesh_bounds: Vec<Bounds> = []
+    let mut m = 0
+    while m < mesh_count {
+        let mesh = match array_item(doc, "meshes", m) {
+            Some(x) => x,
+            None => return Err("glb: mesh ${m} is unreadable"),
+        }
+        mesh_bounds.push(mesh_box(doc, mesh, m)?)
+        m = m + 1
+    }
+
+    let node_count = array_len(doc, "nodes")
+    let mut nodes: Vec<GlbNode> = []
+    let mut n = 0
+    while n < node_count {
+        let node = match array_item(doc, "nodes", n) {
+            Some(x) => x,
+            None => return Err("glb: node ${n} is unreadable"),
+        }
+        nodes.push(read_node(node, n, mesh_count)?)
+        n = n + 1
+    }
+
+    // Parent links: every child index must exist and have exactly one parent.
+    let mut parents: Vec<int> = []
+    let mut i = 0
+    while i < node_count {
+        parents.push(-1)
+        i = i + 1
+    }
+    i = 0
+    while i < node_count {
+        let kids = nodes[i].children
+        let mut k = 0
+        while k < kids.len() {
+            let c = kids[k]
+            if c < 0 || c >= node_count {
+                return Err("glb: node ${i} lists child ${c}, which is out of range")
+            }
+            if c == i {
+                return Err("glb: node ${i} is its own child")
+            }
+            if parents[c] != -1 {
+                return Err("glb: node ${c} has more than one parent")
+            }
+            parents[c] = i
+            k = k + 1
+        }
+        i = i + 1
+    }
+
+    // World matrices: walk down from every parentless node. Nodes never reached sit on a cycle.
+    let mut worlds: Vec<Vec<float>> = []
+    i = 0
+    while i < node_count {
+        worlds.push(mat_identity())
+        i = i + 1
+    }
+    let mut seen = 0
+    let mut stack: Vec<int> = []
+    i = 0
+    while i < node_count {
+        if parents[i] == -1 {
+            worlds[i] = nodes[i].local
+            stack.push(i)
+        }
+        i = i + 1
+    }
+    while stack.len() > 0 {
+        let cur = stack.pop().unwrap()
+        seen = seen + 1
+        let kids = nodes[cur].children
+        let mut k = 0
+        while k < kids.len() {
+            let c = kids[k]
+            worlds[c] = mat_mul(worlds[cur], nodes[c].local)
+            stack.push(c)
+            k = k + 1
+        }
+    }
+    if seen != node_count {
+        return Err("glb: the node hierarchy contains a cycle")
+    }
+
+    let mut out_nodes: Vec<GlbNode> = []
+    i = 0
+    while i < node_count {
+        let src = nodes[i]
+        out_nodes.push(GlbNode {
+            index: src.index,
+            name: src.name,
+            extras: src.extras,
+            local: src.local,
+            world: worlds[i],
+            children: src.children,
+            parent: parents[i],
+            mesh: src.mesh,
+        })
+        i = i + 1
+    }
+
+    // Roots: the default scene's node list, else every parentless node.
+    let mut roots: Vec<int> = []
+    let scene_count = array_len(doc, "scenes")
+    if scene_count > 0 {
+        let scene_index = read_int_or(doc, "scene", 0)?
+        if scene_index < 0 || scene_index >= scene_count {
+            return Err("glb: scene index ${scene_index} is out of range")
+        }
+        let scene = match array_item(doc, "scenes", scene_index) {
+            Some(x) => x,
+            None => return Err("glb: scene ${scene_index} is unreadable"),
+        }
+        roots = read_int_list(scene, "nodes")?
+        let mut r = 0
+        while r < roots.len() {
+            if roots[r] < 0 || roots[r] >= node_count {
+                return Err("glb: scene root ${roots[r]} is out of range")
+            }
+            r = r + 1
+        }
+    } else {
+        i = 0
+        while i < node_count {
+            if parents[i] == -1 {
+                roots.push(i)
+            }
+            i = i + 1
+        }
+    }
+    Ok(GlbScene { nodes: out_nodes, roots: roots, mesh_bounds: mesh_bounds })
+}
+
+// ---------------------------------------------------------------- queries
+
+/// World-space translation of a node.
+pub fn world_position(node: GlbNode) -> Vec<float> {
+    [node.world[12], node.world[13], node.world[14]]
+}
+
+/// Index of the first node with this exact name.
+pub fn node_by_name(scene: GlbScene, name: string) -> Option<int> {
+    let mut i = 0
+    while i < scene.nodes.len() {
+        if scene.nodes[i].name == name {
+            return Some(i)
+        }
+        i = i + 1
+    }
+    None
+}
+
+/// A string value from the node's extras object (None when absent or not a string).
+pub fn extras_str(node: GlbNode, key: string) -> string? {
+    if node.extras.len() == 0 {
+        return None
+    }
+    match json.parse(node.extras) {
+        Ok(v) => {
+            match json.get(v, key) {
+                Some(x) => json.as_str(x),
+                None => None,
+            }
+        },
+        Err(_) => None,
+    }
+}
+
+fn corners_bounds(m: Vec<float>, b: Bounds) -> Bounds {
+    let mut lo: Vec<float> = [0.0, 0.0, 0.0]
+    let mut hi: Vec<float> = [0.0, 0.0, 0.0]
+    let mut first = true
+    let mut c = 0
+    while c < 8 {
+        let x = if c % 2 == 0 { b.min[0] } else { b.max[0] }
+        let y = if (c / 2) % 2 == 0 { b.min[1] } else { b.max[1] }
+        let z = if (c / 4) % 2 == 0 { b.min[2] } else { b.max[2] }
+        let p = transform_point(m, x, y, z)
+        if first {
+            lo = [p[0], p[1], p[2]]
+            hi = [p[0], p[1], p[2]]
+            first = false
+        } else {
+            lo = [fmin(lo[0], p[0]), fmin(lo[1], p[1]), fmin(lo[2], p[2])]
+            hi = [fmax(hi[0], p[0]), fmax(hi[1], p[1]), fmax(hi[2], p[2])]
+        }
+        c = c + 1
+    }
+    Bounds { min: lo, max: hi }
+}
+
+/// World-space bounds of the mesh on node `index` (its POSITION box moved by the world matrix).
+pub fn node_bounds(scene: GlbScene, index: int) -> Result<Bounds, string> {
+    if index < 0 || index >= scene.nodes.len() as int {
+        return Err("glb: node ${index} is out of range")
+    }
+    let node = scene.nodes[index]
+    if node.mesh < 0 {
+        return Err("glb: node ${index} has no mesh")
+    }
+    Ok(corners_bounds(node.world, scene.mesh_bounds[node.mesh]))
+}
+
+/// Union of the world bounds of every mesh node. Err when the scene has no mesh node.
+pub fn scene_bounds(scene: GlbScene) -> Result<Bounds, string> {
+    let mut acc: Vec<Bounds> = []
+    let mut i = 0
+    while i < scene.nodes.len() {
+        if scene.nodes[i].mesh >= 0 {
+            acc = union_into(acc, node_bounds(scene, i as int)?)
+        }
+        i = i + 1
+    }
+    if acc.len() == 0 {
+        return Err("glb: the scene has no mesh")
+    }
+    Ok(acc[0])
+}

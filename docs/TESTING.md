@@ -19,8 +19,9 @@
 
 ## Compiler pin
 
-The `[toolchain]` table in `wj.toml` holds the full SHA; `ci.yml` `WINDJAMMER_REF` must match (job `pin-check`). The SHA must exist
-on the compiler remote or the checkout fails. Bump pin and ref together.
+The `[toolchain]` table in `wj.toml` holds the compiler's source key (`wj doctor --pin`); `ci.yml` `WINDJAMMER_REF` holds the full
+commit SHA CI builds. Each build job runs `scripts/check-toolchain-pin.sh`, which fails when the built `wj` does not carry that key.
+The SHA must exist on the compiler remote or the checkout fails. Bump pin and ref together.
 
 ## Unverified
 

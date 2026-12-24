@@ -183,8 +183,11 @@ fn array_item(obj: json.Value, key: string, index: int) -> Option<json.Value> {
 // ---------------------------------------------------------------- nodes
 
 fn local_matrix(node: json.Value) -> Result<Vec<float>, string> {
-    let m = read_floats(node, "matrix")?
-    if m.len() > 0 {
+    if json.get(node, "matrix").is_some() {
+        if json.get(node, "translation").is_some() || json.get(node, "rotation").is_some() || json.get(node, "scale").is_some() {
+            return Err("glb: a node must not have both matrix and translation/rotation/scale")
+        }
+        let m = read_floats(node, "matrix")?
         if m.len() != 16 {
             return Err("glb: node matrix must have 16 numbers")
         }
@@ -204,6 +207,9 @@ fn local_matrix(node: json.Value) -> Result<Vec<float>, string> {
     }
     if t.len() != 3 || q.len() != 4 || s.len() != 3 {
         return Err("glb: node translation/rotation/scale have the wrong length")
+    }
+    if q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3] == 0.0 {
+        return Err("glb: node rotation is a zero-length quaternion")
     }
     Ok(trs_matrix(t, q, s))
 }
@@ -342,7 +348,16 @@ pub fn parse_glb(bytes: Vec<u8>) -> Result<GlbScene, string> {
         if body + len > total {
             return Err("glb: truncated chunk")
         }
-        if kind == 1313821514 && !have_json {
+        if len % 4 != 0 {
+            return Err("glb: chunk length is not a multiple of 4")
+        }
+        if at == 12 && kind != 1313821514 {
+            return Err("glb: the first chunk must be the JSON chunk")
+        }
+        if kind == 1313821514 {
+            if have_json {
+                return Err("glb: more than one JSON chunk")
+            }
             json_text = match encoding.utf8_decode(bytes[body..body + len]) {
                 Ok(t) => t,
                 Err(_) => return Err("glb: JSON chunk is not valid UTF-8"),
@@ -491,9 +506,22 @@ fn parse_document(text: string) -> Result<GlbScene, string> {
             if roots[r] < 0 || roots[r] >= node_count {
                 return Err("glb: scene root ${roots[r]} is out of range")
             }
+            if parents[roots[r]] != -1 {
+                return Err("glb: scene root ${roots[r]} has a parent")
+            }
+            let mut d = 0
+            while d < r {
+                if roots[d] == roots[r] {
+                    return Err("glb: scene root ${roots[r]} is listed twice")
+                }
+                d = d + 1
+            }
             r = r + 1
         }
     } else {
+        if json.get(doc, "scene").is_some() {
+            return Err("glb: scene is set but the file has no scenes")
+        }
         i = 0
         while i < node_count {
             if parents[i] == -1 {

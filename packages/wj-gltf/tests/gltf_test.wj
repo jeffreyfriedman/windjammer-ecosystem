@@ -291,12 +291,45 @@ fn test_truncated_chunk_fails() {
 }
 
 fn test_missing_json_chunk_fails() {
-    let mut chunks: Vec<u8> = push_chunk([], 5130562, [1 as u8, 2 as u8, 3 as u8, 4 as u8])
+    // header only, no chunks at all
+    let out = le32(le32(le32([], 1179937895), 2), 12)
+    assert_contains(err_text(parse_glb(out)), "no JSON chunk")
+}
+
+fn test_bin_chunk_first_fails() {
+    let chunks = push_chunk([], 5130562, [1 as u8, 2 as u8, 3 as u8, 4 as u8])
+    let more = push_chunk(chunks, 1313821514, json_chunk_body(box_doc("[{\"name\":\"a\"}]", "")))
+    let mut out = le32(le32(le32([], 1179937895), 2), 12 + more.len() as int)
+    for b in more {
+        out.push(b)
+    }
+    assert_contains(err_text(parse_glb(out)), "first chunk must be the JSON chunk")
+}
+
+fn test_second_json_chunk_fails() {
+    let body = json_chunk_body(box_doc("[{\"name\":\"a\"}]", ""))
+    let chunks = push_chunk(push_chunk([], 1313821514, body), 1313821514, body)
     let mut out = le32(le32(le32([], 1179937895), 2), 12 + chunks.len() as int)
     for b in chunks {
         out.push(b)
     }
-    assert_contains(err_text(parse_glb(out)), "no JSON chunk")
+    assert_contains(err_text(parse_glb(out)), "more than one JSON chunk")
+}
+
+fn test_unaligned_chunk_length_fails() {
+    // a 3-byte JSON chunk: the alignment check fires before the text is read
+    let out = glb_raw_json([123 as u8, 125 as u8, 32 as u8])
+    assert_contains(err_text(parse_glb(out)), "multiple of 4")
+}
+
+fn test_unaligned_bin_chunk_length_fails() {
+    let json_part = push_chunk([], 1313821514, json_chunk_body(box_doc("[{\"name\":\"a\"}]", "")))
+    let chunks = push_chunk(json_part, 5130562, [1 as u8, 2 as u8, 3 as u8])
+    let mut out = le32(le32(le32([], 1179937895), 2), 12 + chunks.len() as int)
+    for b in chunks {
+        out.push(b)
+    }
+    assert_contains(err_text(parse_glb(out)), "multiple of 4")
 }
 
 fn test_invalid_json_fails() {
@@ -327,6 +360,34 @@ fn test_mesh_bounds_is_union_of_all_primitives() {
 fn test_node_mesh_index_out_of_range_fails() {
     let nodes = "[{\"name\":\"a\",\"mesh\":1}]"
     assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "mesh index 1 is out of range")
+}
+
+fn test_matrix_with_trs_fails() {
+    let m = "\"matrix\":[1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]"
+    assert_contains(err_text(parse_glb(glb(box_doc("[{" + m + ",\"translation\":[1,0,0]}]", "")))), "both matrix")
+    assert_contains(err_text(parse_glb(glb(box_doc("[{" + m + ",\"rotation\":[0,0,0,1]}]", "")))), "both matrix")
+    assert_contains(err_text(parse_glb(glb(box_doc("[{" + m + ",\"scale\":[1,1,1]}]", "")))), "both matrix")
+}
+
+fn test_zero_quaternion_fails() {
+    let nodes = "[{\"name\":\"a\",\"rotation\":[0,0,0,0]}]"
+    assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "zero-length quaternion")
+}
+
+fn test_scene_root_with_a_parent_fails() {
+    let nodes = "[{\"name\":\"a\",\"children\":[1]},{\"name\":\"b\"}]"
+    let doc = scenes_doc("\"scenes\":[{\"nodes\":[0,1]}],", nodes)
+    assert_contains(err_text(parse_glb(glb(doc))), "has a parent")
+}
+
+fn test_duplicate_scene_root_fails() {
+    let doc = scenes_doc("\"scenes\":[{\"nodes\":[0,0]}],", "[{\"name\":\"a\"}]")
+    assert_contains(err_text(parse_glb(glb(doc))), "listed twice")
+}
+
+fn test_scene_without_scenes_fails() {
+    let doc = scenes_doc("\"scene\":0,", "[{\"name\":\"a\"}]")
+    assert_contains(err_text(parse_glb(glb(doc))), "no scenes")
 }
 
 fn test_child_index_out_of_range_fails() {

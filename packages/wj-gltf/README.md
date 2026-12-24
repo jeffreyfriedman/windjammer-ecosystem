@@ -5,7 +5,7 @@ Read the node hierarchy and bounds of a binary glTF (`.glb`) file in pure Windja
 - Validates the 12-byte header (magic `glTF`, version 2, total length equal to the byte count) and walks the chunks (JSON required, BIN optional).
 - Reads `nodes[]`: name, extras, translation / rotation (quaternion x, y, z, w) / scale or a column-major `matrix`, children, mesh.
 - Computes world matrices (parent x T x R x S, or the node's own matrix) and the world-space bounds of every mesh node from the `POSITION` accessor `min` / `max`.
-- Bad input returns `Err(string)`: bad magic, wrong version, length mismatch, truncated chunk, missing JSON chunk, invalid JSON, child index out of range, a node with two parents, a cycle, and a `POSITION` accessor without `min` / `max` (never zero bounds).
+- Bad input returns `Err(string)`: bad magic, wrong version, length mismatch, truncated chunk, missing JSON chunk, invalid JSON, child index out of range, a node with two parents, a cycle, and a `POSITION` accessor without `min` / `max` (never zero bounds). Container and node strictness: the JSON chunk must be first and unique, every chunk length a multiple of 4, a node must not mix `matrix` with translation / rotation / scale, a zero-length quaternion is an error, scene roots must be parentless and unique, and `scene` without `scenes` is an error.
 
 ## API
 

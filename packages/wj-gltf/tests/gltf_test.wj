@@ -51,6 +51,30 @@ fn glb_with(magic: int, version: int, text: string, with_bin: bool) -> Vec<u8> {
     out
 }
 
+// header + one JSON chunk holding the raw bytes (not padded, so the caller keeps alignment)
+fn glb_raw_json(body: Vec<u8>) -> Vec<u8> {
+    let chunks = push_chunk([], 1313821514, body)
+    let mut out = le32(le32(le32([], 1179937895), 2), 12 + chunks.len() as int)
+    for b in chunks {
+        out.push(b)
+    }
+    out
+}
+
+// `{"a":"` + bad bytes + `"}` padded with spaces to a multiple of 4
+fn glb_bad_utf8(bad: Vec<u8>) -> Vec<u8> {
+    let mut body: Vec<u8> = [123 as u8, 34 as u8, 97 as u8, 34 as u8, 58 as u8, 34 as u8]
+    for b in bad {
+        body.push(b)
+    }
+    body.push(34 as u8)
+    body.push(125 as u8)
+    while body.len() % 4 != 0 {
+        body.push(32 as u8)
+    }
+    glb_raw_json(body)
+}
+
 fn glb(text: string) -> Vec<u8> {
     glb_with(1179937895, 2, text, true)
 }
@@ -242,6 +266,47 @@ fn test_cycle_fails() {
 fn test_two_parents_fails() {
     let nodes = "[{\"name\":\"a\",\"children\":[1,2]},{\"name\":\"b\",\"children\":[2]},{\"name\":\"c\"}]"
     assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "more than one parent")
+}
+
+// ---- invalid UTF-8 in the JSON chunk ---------------------------------------------
+
+fn test_utf8_surrogate_fails() {
+    let bytes = glb_bad_utf8([237 as u8, 160 as u8, 128 as u8])
+    assert_contains(err_text(parse_glb(bytes)), "JSON chunk is not valid UTF-8")
+}
+
+fn test_utf8_above_max_code_point_fails() {
+    let bytes = glb_bad_utf8([244 as u8, 144 as u8, 128 as u8, 128 as u8])
+    assert_contains(err_text(parse_glb(bytes)), "JSON chunk is not valid UTF-8")
+}
+
+fn test_utf8_overlong_fails() {
+    let bytes = glb_bad_utf8([192 as u8, 175 as u8])
+    assert_contains(err_text(parse_glb(bytes)), "JSON chunk is not valid UTF-8")
+}
+
+fn test_utf8_five_byte_lead_fails() {
+    let bytes = glb_bad_utf8([248 as u8, 136 as u8, 128 as u8, 128 as u8])
+    assert_contains(err_text(parse_glb(bytes)), "JSON chunk is not valid UTF-8")
+}
+
+fn test_utf8_truncated_sequence_fails() {
+    // a 3-byte lead with only one continuation byte before the closing quote
+    let bytes = glb_bad_utf8([226 as u8, 130 as u8])
+    assert_contains(err_text(parse_glb(bytes)), "JSON chunk is not valid UTF-8")
+}
+
+fn test_utf8_bad_continuation_byte_fails() {
+    // a 2-byte lead followed by an ASCII byte
+    let bytes = glb_bad_utf8([195 as u8, 65 as u8])
+    assert_contains(err_text(parse_glb(bytes)), "JSON chunk is not valid UTF-8")
+}
+
+fn test_utf8_valid_multibyte_parses() {
+    // U+00E9 in a node name
+    let body = "{\"nodes\":[{\"name\":\"caf\u00e9\"}]}"
+    let scene = parse_glb(glb(body)).unwrap()
+    assert_eq(scene.nodes.len(), 1)
 }
 
 fn err_text(r: Result<GlbScene, string>) -> string {

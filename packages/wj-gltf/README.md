@@ -25,11 +25,12 @@ pub fn extras_str(node: GlbNode, key: string) -> string?
 - `extras` is the node's `extras` object as compact JSON text ("" when absent). A string keeps `GlbNode` a plain value type; `extras_str(node, key)` reads one string member.
 - `Bounds` holds `min` and `max`, each three floats. Mesh bounds are the union over a mesh's primitives; node bounds move the eight corners of that box by the node's world matrix, so a rotated parent changes the extents.
 - `scene_bounds` is the union over the mesh nodes reachable from the default scene's roots (`GlbScene.roots` and their descendants), so nodes in other scenes or in no scene are ignored; it returns `Err` when no reachable node has a mesh.
-- `load_glb` reads the file with `std::fs::read`, so an interpreted run needs `--allow fs.read=<path>`; `parse_glb` takes bytes and needs no capability. The tests cover `parse_glb` only.
+- `load_glb` reads the file with `std::fs::read`, so it needs the `fs.read` capability for the path; `parse_glb` takes bytes and needs no capability. `wj.toml` grants `fs.read` on `./tests/fixtures/**` for the `load_glb` tests, which read the small synthetic `tests/fixtures/box.glb`.
 
 ## Layout
 
 ```
 src/lib.wj          implementation (flat crate root)
 tests/gltf_test.wj  tests; a small GLB writer built in the test file feeds synthetic scenes
+tests/fixtures/    box.glb, a synthetic single-box GLB for the load_glb tests
 ```

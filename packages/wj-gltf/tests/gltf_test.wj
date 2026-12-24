@@ -1,4 +1,5 @@
 use crate::parse_glb
+use crate::load_glb
 use crate::scene_bounds
 use crate::node_bounds
 use crate::node_by_name
@@ -231,6 +232,25 @@ fn test_scene_bounds_counts_descendants_of_scene_roots() {
 fn test_scene_bounds_without_mesh_is_error() {
     let scene = parse_glb(glb(box_doc("[{\"name\":\"empty\"}]", ""))).unwrap()
     assert_contains(scene_bounds(scene).unwrap_err(), "no mesh")
+}
+
+// ---- load_glb ------------------------------------------------------------------
+
+fn test_load_glb_reads_the_fixture() {
+    let scene = load_glb("./tests/fixtures/box.glb").unwrap()
+    assert_eq(scene.nodes.len(), 1)
+    assert_eq(scene.nodes[0].name, "crate")
+    let b = scene_bounds(scene).unwrap()
+    assert(near(b.min[0], 9.0))
+    assert(near(b.max[0], 11.0))
+    assert(near(b.min[1], -2.0))
+    assert(near(b.max[1], 2.0))
+    assert(near(b.min[2], -3.0))
+    assert(near(b.max[2], 3.0))
+}
+
+fn test_load_glb_missing_file_fails() {
+    assert_contains(err_text(load_glb("./tests/fixtures/missing.glb")), "cannot read")
 }
 
 // ---- lookup ---------------------------------------------------------------------

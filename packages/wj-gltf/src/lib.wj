@@ -575,15 +575,22 @@ pub fn node_bounds(scene: GlbScene, index: int) -> Result<Bounds, string> {
     Ok(corners_bounds(node.world, scene.mesh_bounds[node.mesh]))
 }
 
-/// Union of the world bounds of every mesh node. Err when the scene has no mesh node.
+/// Union of the world bounds of every mesh node reachable from the default scene's roots (`scene.roots` and their
+/// descendants). Err when no reachable node has a mesh.
 pub fn scene_bounds(scene: GlbScene) -> Result<Bounds, string> {
     let mut acc: Vec<Bounds> = []
-    let mut i = 0
-    while i < scene.nodes.len() {
-        if scene.nodes[i].mesh >= 0 {
-            acc = union_into(acc, node_bounds(scene, i)?)
+    let mut stack: Vec<int> = []
+    for r in scene.roots {
+        stack.push(r)
+    }
+    while let Some(cur) = stack.pop() {
+        let node = scene.nodes[cur]
+        if node.mesh >= 0 {
+            acc = union_into(acc, node_bounds(scene, cur)?)
         }
-        i = i + 1
+        for c in node.children {
+            stack.push(c)
+        }
     }
     if acc.len() == 0 {
         return Err("glb: the scene has no mesh")

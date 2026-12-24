@@ -87,6 +87,14 @@ fn box_doc(nodes: string, extra_top: string) -> string {
     "\"nodes\":" + nodes + extra_top + "}"
 }
 
+// Same box mesh, with the top-level `scene` / `scenes` members given by the caller.
+fn scenes_doc(scene_members: string, nodes: string) -> string {
+    "{\"asset\":{\"version\":\"2.0\"}," + scene_members +
+    "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}]," +
+    "\"accessors\":[{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\",\"min\":[-1,-2,-3],\"max\":[1,2,3]}]," +
+    "\"nodes\":" + nodes + "}"
+}
+
 fn near(a: float, b: float) -> bool {
     let d = a - b
     d < 0.0001 && d > -0.0001
@@ -190,6 +198,34 @@ fn test_scene_bounds_is_union_of_mesh_nodes() {
     assert(near(b.max[0], 11.0))
     assert(near(b.min[1], -2.0))
     assert(near(b.max[2], 3.0))
+}
+
+fn test_scene_bounds_ignores_nodes_outside_the_default_scene() {
+    let nodes = "[{\"name\":\"a\",\"mesh\":0},{\"name\":\"far\",\"mesh\":0,\"translation\":[1000,0,0]}]"
+    let doc = scenes_doc("\"scenes\":[{\"nodes\":[0]},{\"nodes\":[1]}],", nodes)
+    let scene = parse_glb(glb(doc)).unwrap()
+    let b = scene_bounds(scene).unwrap()
+    assert(near(b.min[0], -1.0))
+    assert(near(b.max[0], 1.0))
+}
+
+fn test_scene_bounds_follows_the_selected_scene() {
+    let nodes = "[{\"name\":\"a\",\"mesh\":0},{\"name\":\"far\",\"mesh\":0,\"translation\":[1000,0,0]}]"
+    let doc = scenes_doc("\"scene\":1,\"scenes\":[{\"nodes\":[0]},{\"nodes\":[1]}],", nodes)
+    let scene = parse_glb(glb(doc)).unwrap()
+    let b = scene_bounds(scene).unwrap()
+    assert(near(b.min[0], 999.0))
+    assert(near(b.max[0], 1001.0))
+}
+
+fn test_scene_bounds_counts_descendants_of_scene_roots() {
+    let nodes = "[{\"name\":\"root\",\"children\":[1]},{\"name\":\"kid\",\"mesh\":0,\"translation\":[5,0,0]}," +
+        "{\"name\":\"orphan\",\"mesh\":0,\"translation\":[1000,0,0]}]"
+    let doc = scenes_doc("\"scenes\":[{\"nodes\":[0]}],", nodes)
+    let scene = parse_glb(glb(doc)).unwrap()
+    let b = scene_bounds(scene).unwrap()
+    assert(near(b.min[0], 4.0))
+    assert(near(b.max[0], 6.0))
 }
 
 fn test_scene_bounds_without_mesh_is_error() {

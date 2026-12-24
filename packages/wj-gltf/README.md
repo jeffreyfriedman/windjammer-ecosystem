@@ -24,7 +24,7 @@ pub fn extras_str(node: GlbNode, key: string) -> string?
 - Matrices are 4x4, column-major, 16 floats. `mat_identity`, `mat_mul(a, b)` (apply `b` first), `trs_matrix` and `transform_point` are public.
 - `extras` is the node's `extras` object as compact JSON text ("" when absent). A string keeps `GlbNode` a plain value type; `extras_str(node, key)` reads one string member.
 - `Bounds` holds `min` and `max`, each three floats. Mesh bounds are the union over a mesh's primitives; node bounds move the eight corners of that box by the node's world matrix, so a rotated parent changes the extents.
-- `scene_bounds` is the union over all mesh nodes and returns `Err` when the scene has none.
+- `scene_bounds` is the union over the mesh nodes reachable from the default scene's roots (`GlbScene.roots` and their descendants), so nodes in other scenes or in no scene are ignored; it returns `Err` when no reachable node has a mesh.
 - `load_glb` reads the file with `std::fs::read`, so an interpreted run needs `--allow fs.read=<path>`; `parse_glb` takes bytes and needs no capability. The tests cover `parse_glb` only.
 
 ## Layout

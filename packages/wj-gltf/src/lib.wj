@@ -441,8 +441,7 @@ fn parse_document(text: string) -> Result<GlbScene, string> {
         }
         i = i + 1
     }
-    while stack.len() > 0 {
-        let cur = stack.pop().unwrap()
+    while let Some(cur) = stack.pop() {
         seen = seen + 1
         let kids = nodes[cur].children
         let mut k = 0
@@ -582,7 +581,7 @@ pub fn scene_bounds(scene: GlbScene) -> Result<Bounds, string> {
     let mut i = 0
     while i < scene.nodes.len() {
         if scene.nodes[i].mesh >= 0 {
-            acc = union_into(acc, node_bounds(scene, i as int)?)
+            acc = union_into(acc, node_bounds(scene, i)?)
         }
         i = i + 1
     }

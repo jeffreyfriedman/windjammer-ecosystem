@@ -12,7 +12,7 @@ on:
 env:
   CARGO_TERM_COLOR: always
   # The compiler commit CI builds (full SHA; must exist on the remote). wj.toml pins the same compiler by its source key (survives history rewrites); the build jobs check it against the built wj. Bump both together, deliberately.
-  WINDJAMMER_REF: 26c8162c93554f573564c6ffea55d086dd0a32b7
+  WINDJAMMER_REF: 67048d305a20dda8243984771e1f90d6493e1661
 
 jobs:
   pin-check:
@@ -81,6 +81,10 @@ jobs:
           unset CARGO_TARGET_DIR
           cargo build --release -p windjammer --bin wj
           ./target/release/wj --version
+
+      - name: Built wj carries the pinned source key
+        working-directory: windjammer-ecosystem
+        run: scripts/check-toolchain-pin.sh "${{ github.workspace }}/windjammer/target/release/wj"
 
       - name: Public hygiene gate (self-test, then scan of tracked files)
         working-directory: windjammer-ecosystem
@@ -162,6 +166,10 @@ jobs:
           unset CARGO_TARGET_DIR
           cargo build --release -p windjammer --bin wj
 
+      - name: Built wj carries the pinned source key
+        working-directory: windjammer-ecosystem
+        run: scripts/check-toolchain-pin.sh "${{ github.workspace }}/windjammer/target/release/wj"
+
       - name: Gate self-test (planted failure, planted hang, planted drift must all be caught)
         working-directory: windjammer-ecosystem
         run: |
@@ -224,6 +232,10 @@ jobs:
         run: |
           unset CARGO_TARGET_DIR
           cargo build --release -p windjammer --bin wj
+
+      - name: Built wj carries the pinned source key
+        working-directory: windjammer-ecosystem
+        run: scripts/check-toolchain-pin.sh "${{ github.workspace }}/windjammer/target/release/wj"
 
       - name: Golden programs, compiled output must equal interpreted
         working-directory: windjammer-ecosystem

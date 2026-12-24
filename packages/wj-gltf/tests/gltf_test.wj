@@ -309,6 +309,26 @@ fn test_missing_position_min_max_is_error_not_zero_bounds() {
     assert_contains(err_text(parse_glb(glb(doc))), "min/max")
 }
 
+fn test_mesh_bounds_is_union_of_all_primitives() {
+    let doc = "{\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}},{\"attributes\":{\"POSITION\":1}}]}]," +
+        "\"accessors\":[{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\",\"min\":[-1,-2,-3],\"max\":[1,2,3]}," +
+        "{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\",\"min\":[5,5,5],\"max\":[6,7,8]}]," +
+        "\"nodes\":[{\"mesh\":0}]}"
+    let scene = parse_glb(glb(doc)).unwrap()
+    let b = scene.mesh_bounds[0]
+    assert(near(b.min[0], -1.0))
+    assert(near(b.min[1], -2.0))
+    assert(near(b.min[2], -3.0))
+    assert(near(b.max[0], 6.0))
+    assert(near(b.max[1], 7.0))
+    assert(near(b.max[2], 8.0))
+}
+
+fn test_node_mesh_index_out_of_range_fails() {
+    let nodes = "[{\"name\":\"a\",\"mesh\":1}]"
+    assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "mesh index 1 is out of range")
+}
+
 fn test_child_index_out_of_range_fails() {
     let nodes = "[{\"name\":\"a\",\"children\":[7]}]"
     assert_contains(err_text(parse_glb(glb(box_doc(nodes, "")))), "out of range")

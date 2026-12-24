@@ -348,7 +348,7 @@ fn test_mesh_bounds_is_union_of_all_primitives() {
         "{\"componentType\":5126,\"count\":8,\"type\":\"VEC3\",\"min\":[5,5,5],\"max\":[6,7,8]}]," +
         "\"nodes\":[{\"mesh\":0}]}"
     let scene = parse_glb(glb(doc)).unwrap()
-    let b = scene.mesh_bounds[0]
+    let b = node_bounds(scene, 0).unwrap()
     assert(near(b.min[0], -1.0))
     assert(near(b.min[1], -2.0))
     assert(near(b.min[2], -3.0))
